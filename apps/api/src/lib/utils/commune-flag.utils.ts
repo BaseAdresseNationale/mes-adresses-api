@@ -70,7 +70,7 @@ function ensureSvgDimensions(buffer: Buffer): Buffer {
     tag.match(new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i'))?.[1] ??
     null;
   const isAbsolute = (value: string | null): boolean =>
-    value !== null && /^\s*[\d.]+\s*(px)?\s*$/i.test(value);
+    value !== null && /^\s*[\d.]+\s*(px|pt|pc|mm|cm|in)?\s*$/i.test(value);
 
   if (isAbsolute(getAttr('width')) && isAbsolute(getAttr('height'))) {
     return buffer;
