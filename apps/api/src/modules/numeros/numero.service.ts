@@ -626,8 +626,6 @@ export class NumeroService {
 
     // Si il y a plus d'un numéro qui a changé
     if (affected > 0 || positionTypeAffected > 0) {
-      // On met a jour le updatedAt de la BAL
-      await this.baseLocaleService.touch(baseLocale.id);
       // Si la voie a changé
       if (changes.voieId) {
         // On met a jour le updatedAt de la BAL
@@ -729,6 +727,8 @@ export class NumeroService {
           );
         }
       }
+
+      await this.baseLocaleService.touch(baseLocale.id);
     }
 
     return { modifiedCount: affected, changes };
@@ -755,11 +755,13 @@ export class NumeroService {
     });
     // Si des numeros ont été supprimé
     if (affected > 0) {
-      // On met a jour le updatedAt de la BAL
-      await this.baseLocaleService.touch(baseLocale.id);
-      // On met a jour les updatedAt des voies des numeros archivé
+      // On met a jour les updatedAt des voies des numeros supprimés
       await Promise.all(
         voieIds.map((voieId) => this.voieService.touch(voieId)),
+      );
+      // On recalcule les centroid des voies des numeros supprimés
+      await Promise.all(
+        voieIds.map((voieId) => this.voieService.calcCentroidAndBbox(voieId)),
       );
       // Si les numeros avaient des toponyme, on met a jour leurs updatedAt
       if (toponymeIds.length > 0) {
@@ -822,6 +824,9 @@ export class NumeroService {
           detachedIds,
         );
       }
+
+      // On met a jour le updatedAt de la BAL en dernier (sert de version aux tuiles)
+      await this.baseLocaleService.touch(baseLocale.id);
     }
   }
 

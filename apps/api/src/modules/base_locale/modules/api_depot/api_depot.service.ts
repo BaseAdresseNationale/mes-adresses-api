@@ -192,7 +192,17 @@ export class ApiDepotService {
       // En cas d'erreur réseau, la révision a peut-être été publiée côté api-depot
       // malgré l'échec de la réponse HTTP. On vérifie en comparant l'ID de la
       // révision courante avec celui qu'on vient de soumettre.
-      const currentRevision = await this.getCurrentRevision(codeCommune);
+      let currentRevision: Revision;
+      try {
+        currentRevision = await this.getCurrentRevision(codeCommune);
+      } catch (currentRevisionError) {
+        this.logger.error(
+          `Error publishRevision : getCurrentRevision a échoué, BAL ${balId} (commune ${codeCommune}) potentiellement en conflit avec elle-même (révision soumise ${computedRevision.id})`,
+          currentRevisionError,
+          ApiDepotService.name,
+        );
+        throw error;
+      }
       this.logger.warn(
         `Error publishRevision : currentRevision ${JSON.stringify(
           currentRevision,

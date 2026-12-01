@@ -84,6 +84,7 @@ export class BaseLocale extends GlobalEntity {
   @Column('json', { name: 'commune_noms_alt', nullable: true })
   communeNomsAlt: Record<string, string> | null;
 
+  @Index('IDX_bases_locales_commune')
   @ApiProperty()
   @Column('varchar', { nullable: false, length: 5 })
   commune: string;
@@ -132,7 +133,6 @@ export class BaseLocale extends GlobalEntity {
   @OneToMany(() => Numero, (numero) => numero.baseLocale)
   numeros?: Numero[];
 
-  @Index({ where: 'deleted_at IS NULL' })
   @ApiProperty()
   @DeleteDateColumn({ name: 'deleted_at' })
   deletedAt: Date | null;

@@ -20,6 +20,7 @@ import {
   createdAt,
   createBal,
   createNumero,
+  createPositions,
   createVoie,
   deleteRepositories,
   getTypeORMModule,
@@ -473,6 +474,63 @@ describe('VOIE MODULE', () => {
 
       const bal = await repositories.bals.findOneBy({ id: balId });
       expect(bal.updatedAt.toISOString()).toEqual(updatedAt.toISOString());
+    });
+  });
+
+  describe('PUT /voies/:voieId/fusion', () => {
+    it('Return 200 and touch BAL and recompute centroid', async () => {
+      const balId = await createBal({ nom: 'bal', commune: '91400' });
+      const voieId = await createVoie(balId, { nom: 'rue de la paix' });
+      const otherVoieId = await createVoie(balId, { nom: 'rue de paris' });
+      await createNumero(balId, otherVoieId, {
+        numero: 1,
+        positions: [createPositions([8, 42])],
+      });
+
+      const response = await request(app.getHttpServer())
+        .put(`/voies/${voieId}/fusion`)
+        .send({ otherVoieIds: [otherVoieId] })
+        .set('authorization', `Bearer ${token}`)
+        .expect(200);
+
+      // La fusion recrée une voie neuve (id neuf) et supprime les anciennes
+      const newVoieId: string = response.body.id;
+      expect(await repositories.voies.findOneBy({ id: voieId })).toBeNull();
+      expect(
+        await repositories.voies.findOneBy({ id: otherVoieId }),
+      ).toBeNull();
+
+      const numeros = await repositories.numeros.findBy({ voieId: newVoieId });
+      expect(numeros).toHaveLength(1);
+
+      const voie = await repositories.voies.findOneBy({ id: newVoieId });
+      expect(voie.nom).toEqual('rue de la paix');
+      expect(voie.centroid).toEqual({ type: 'Point', coordinates: [8, 42] });
+
+      const bal = await repositories.bals.findOneBy({ id: balId });
+      expect(bal.updatedAt.toISOString()).not.toEqual(updatedAt.toISOString());
+    });
+
+    it('Return 200 with null centroid and bbox when numeros have no positions', async () => {
+      const balId = await createBal({ nom: 'bal', commune: '91400' });
+      const voieId = await createVoie(balId, { nom: 'rue de la paix' });
+      const otherVoieId = await createVoie(balId, { nom: 'rue de paris' });
+      await createNumero(balId, otherVoieId, { numero: 1 });
+
+      const response = await request(app.getHttpServer())
+        .put(`/voies/${voieId}/fusion`)
+        .send({ otherVoieIds: [otherVoieId] })
+        .set('authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const voie = await repositories.voies.findOneBy({
+        id: response.body.id,
+      });
+      expect(voie.centroid).toBeNull();
+      expect(voie.bbox).toBeNull();
+
+      const bal = await repositories.bals.findOneBy({ id: balId });
+      expect(bal.updatedAt.toISOString()).not.toEqual(updatedAt.toISOString());
     });
   });
 
