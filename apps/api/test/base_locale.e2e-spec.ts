@@ -33,12 +33,14 @@ import {
   getTypeORMModule,
   getTypeormRepository,
   initTypeormRepository,
+  signTestDelegation,
   startPostgresContainer,
   stopPostgresContainer,
 } from './typeorm.utils';
 
 const BAN_API_URL = 'BAN_API_URL';
 process.env.BAN_API_URL = BAN_API_URL;
+process.env.ADMIN_TOKEN = 'admin-token-test';
 
 const baseLocaleAdminProperties = ['token', 'emails'];
 const baseLocalePublicProperties = [
@@ -640,6 +642,7 @@ describe('BASE LOCAL MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .post(`/bases-locales`)
+        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
         .send(createBALDTO)
         .expect(200);
 
@@ -656,6 +659,7 @@ describe('BASE LOCAL MODULE', () => {
       const createBALDTO = {};
       const response = await request(app.getHttpServer())
         .post(`/bases-locales`)
+        .set('authorization', `Bearer ${process.env.ADMIN_TOKEN}`)
         .send(createBALDTO)
         .expect(400);
 
@@ -679,6 +683,7 @@ describe('BASE LOCAL MODULE', () => {
       };
       const response = await request(app.getHttpServer())
         .post(`/bases-locales`)
+        .set('authorization', `Bearer ${signTestDelegation('00000')}`)
         .send(createBALDTO)
         .expect(400);
 
@@ -687,6 +692,44 @@ describe('BASE LOCAL MODULE', () => {
         message: ["Le champ commune : 00000 n'est pas valide"],
         statusCode: 400,
       });
+    });
+  });
+
+  describe('POST /bases-locales without delegation for the commune', () => {
+    const createBALDTO = {
+      nom: 'foo',
+      commune: '27115',
+      emails: ['me@domain.co'],
+    };
+
+    it('Create 403 without authorization', async () => {
+      await request(app.getHttpServer())
+        .post(`/bases-locales`)
+        .send(createBALDTO)
+        .expect(403);
+    });
+
+    it('Create 403 with a delegation for another commune', async () => {
+      await request(app.getHttpServer())
+        .post(`/bases-locales`)
+        .set('authorization', `Bearer ${signTestDelegation('91534')}`)
+        .send(createBALDTO)
+        .expect(403);
+    });
+
+    it('Create 403 with an expired delegation', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      await request(app.getHttpServer())
+        .post(`/bases-locales`)
+        .set(
+          'authorization',
+          `Bearer ${signTestDelegation('27115', {
+            iat: now - 600,
+            exp: now - 300,
+          })}`,
+        )
+        .send(createBALDTO)
+        .expect(403);
     });
   });
 
@@ -821,6 +864,36 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .put(`/bases-locales/${balId}`)
         .send(updateBALDTO)
+        .expect(403);
+    });
+
+    it('Update 200 with a delegation for the commune', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: ['me@domain.co'],
+      });
+
+      const response = await request(app.getHttpServer())
+        .put(`/bases-locales/${balId}`)
+        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
+        .send({ nom: 'bar' })
+        .expect(200);
+
+      expect(response.body.nom).toEqual('bar');
+    });
+
+    it('Update 403 with a delegation for another commune', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: ['me@domain.co'],
+      });
+
+      await request(app.getHttpServer())
+        .put(`/bases-locales/${balId}`)
+        .set('authorization', `Bearer ${signTestDelegation('91534')}`)
+        .send({ nom: 'bar' })
         .expect(403);
     });
 

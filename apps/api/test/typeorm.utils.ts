@@ -17,9 +17,50 @@ import { Client } from 'pg';
 import { Point, Repository } from 'typeorm';
 import { INestApplication } from '@nestjs/common';
 import { PositionTypeEnum } from '@ban-team/validateur-bal';
+import { generateKeyPairSync, randomUUID, sign } from 'crypto';
+import {
+  DELEGATION_AUDIENCE,
+  DELEGATION_ISSUER,
+} from '@/lib/utils/delegation.utils';
 
 // VAR
 export const token = 'xxxx';
+
+// DELEGATION (JWT Ed25519 signé par mes-donnees-geo)
+const DELEGATION_KID = 'test-key';
+const delegationKeyPair = generateKeyPairSync('ed25519');
+process.env.MES_DONNEES_GEO_PUBLIC_KEYS = JSON.stringify({
+  [DELEGATION_KID]: delegationKeyPair.publicKey.export({
+    type: 'spki',
+    format: 'pem',
+  }),
+});
+
+export function signTestDelegation(
+  commune: string,
+  claims: Record<string, unknown> = {},
+): string {
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  const data = `${encode({
+    alg: 'EdDSA',
+    typ: 'JWT',
+    kid: DELEGATION_KID,
+  })}.${encode({
+    iss: DELEGATION_ISSUER,
+    aud: DELEGATION_AUDIENCE,
+    sub: 'proconnect-sub',
+    email: 'agent@mairie.fr',
+    commune,
+    iat: now,
+    exp: now + 300,
+    jti: randomUUID(),
+    ...claims,
+  })}`;
+  const signature = sign(null, Buffer.from(data), delegationKeyPair.privateKey);
+  return `${data}.${signature.toString('base64url')}`;
+}
 export const createdAt = new Date('2000-01-01');
 export const updatedAt = new Date('2000-01-02');
 

@@ -103,6 +103,8 @@ export class BaseLocaleController {
   })
   @ApiBody({ type: CreateBaseLocaleDTO, required: true })
   @ApiResponse({ status: HttpStatus.OK, type: BaseLocale })
+  @ApiBearerAuth('admin-token')
+  @UseGuards(AdminGuard)
   async createBaseLocale(
     @Body(new ValidationPipe({ whitelist: true }))
     createBaseLocaleDTO: CreateBaseLocaleDTO,

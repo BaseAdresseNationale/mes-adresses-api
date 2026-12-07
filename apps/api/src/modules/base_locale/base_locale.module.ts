@@ -10,6 +10,7 @@ import { BullModule } from '@nestjs/bullmq';
 
 import { BaseLocaleController } from '@/modules/base_locale/base_locale.controller';
 import { BaseLocaleMiddleware } from '@/modules/base_locale/base_locale.middleware';
+import { CommuneMiddleware } from '@/modules/base_locale/commune.middleware';
 import { BaseLocaleService } from '@/modules/base_locale/base_locale.service';
 import { PublicationModule } from '@/shared/modules/publication/publication.module';
 import { SearchQueryPipe } from './pipe/search_query.pipe';
@@ -53,7 +54,13 @@ import { QUEUE_NAME } from '@/shared/params/queue_name.const';
     forwardRef(() => CommuneModule),
     forwardRef(() => PopulateModule),
   ],
-  providers: [BaseLocaleMiddleware, BaseLocaleService, SearchQueryPipe, Logger],
+  providers: [
+    BaseLocaleMiddleware,
+    CommuneMiddleware,
+    BaseLocaleService,
+    SearchQueryPipe,
+    Logger,
+  ],
   controllers: [BaseLocaleController],
   exports: [BaseLocaleService],
 })
@@ -63,5 +70,8 @@ export class BaseLocaleModule {
       .apply(BaseLocaleMiddleware)
       .exclude({ path: 'bases-locales/search', method: RequestMethod.GET })
       .forRoutes(BaseLocaleController);
+    consumer
+      .apply(CommuneMiddleware)
+      .forRoutes({ path: 'bases-locales', method: RequestMethod.POST });
   }
 }
