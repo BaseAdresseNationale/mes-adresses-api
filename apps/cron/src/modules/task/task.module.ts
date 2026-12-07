@@ -14,7 +14,6 @@ import { TaskProcessor } from './task.processor';
 import { DetectOutdatedTask } from './tasks/detect_outdated.task';
 import { SyncOutdatedTask } from './tasks/sync_outdated.task';
 import { DetectConflictTask } from './tasks/detect_conflict.task';
-import { RemoveSoftDeleteBalTask } from './tasks/remove_soft_delete_bal.task';
 import { UploadTracesTask } from './tasks/upload_traces.task';
 import { QUEUE_NAME } from '@/shared/params/queue_name.const';
 import { ForcePublishTask } from './tasks/force_publish.task';
@@ -42,7 +41,6 @@ import { ResetCommunesForWebinaireTask } from './tasks/reset_communes_for_webina
     DetectOutdatedTask,
     SyncOutdatedTask,
     DetectConflictTask,
-    RemoveSoftDeleteBalTask,
     UploadTracesTask,
     ForcePublishTask,
     ResetCommunesForWebinaireTask,

@@ -6,7 +6,6 @@ import { QUEUE_NAME } from '@/shared/params/queue_name.const';
 import { DetectOutdatedTask } from './tasks/detect_outdated.task';
 import { DetectConflictTask } from './tasks/detect_conflict.task';
 import { SyncOutdatedTask } from './tasks/sync_outdated.task';
-import { RemoveSoftDeleteBalTask } from './tasks/remove_soft_delete_bal.task';
 import { UploadTracesTask } from './tasks/upload_traces.task';
 import { ForcePublishTask } from './tasks/force_publish.task';
 import { ResetCommunesForWebinaireTask } from './tasks/reset_communes_for_webinaire.task';
@@ -17,7 +16,6 @@ export class TaskProcessor extends WorkerHost {
     private readonly detectOutdatedTask: DetectOutdatedTask,
     private readonly detectConflictTask: DetectConflictTask,
     private readonly syncOutdatedTask: SyncOutdatedTask,
-    private readonly removeSoftDeleteBalTask: RemoveSoftDeleteBalTask,
     private readonly uploadTracesTask: UploadTracesTask,
     private readonly forcePublishTask: ForcePublishTask,
     private readonly resetCommunesForWebinaireTask: ResetCommunesForWebinaireTask,
@@ -43,9 +41,6 @@ export class TaskProcessor extends WorkerHost {
           break;
         case TaskTitle.FORCE_PUBLISH:
           await this.forcePublishTask.run(job.data.balId);
-          break;
-        case TaskTitle.REMOVE_SOFT_DELETE_BAL:
-          await this.removeSoftDeleteBalTask.run();
           break;
         case TaskTitle.UPLOAD_TRACES:
           await this.uploadTracesTask.run();

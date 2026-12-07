@@ -4,7 +4,6 @@ import {
   BeforeInsert,
   Column,
   CreateDateColumn,
-  DeleteDateColumn,
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -25,10 +24,6 @@ export class GlobalEntity {
   @ApiProperty()
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
-
-  @ApiProperty()
-  @DeleteDateColumn({ name: 'deleted_at' })
-  deletedAt: Date | null;
 
   @BeforeInsert()
   generatedObjectId?() {

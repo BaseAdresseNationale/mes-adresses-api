@@ -38,7 +38,6 @@ export class ResetCommunesForWebinaireTask implements Task {
 
     const balsToDelete: BaseLocale[] = await this.basesLocalesRepository.find({
       where,
-      withDeleted: true,
     });
 
     this.logger.log(

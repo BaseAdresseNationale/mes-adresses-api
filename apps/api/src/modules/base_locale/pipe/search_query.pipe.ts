@@ -4,7 +4,7 @@ import {
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
-import { FindOptionsWhere, IsNull, Not, Raw } from 'typeorm';
+import { FindOptionsWhere, Raw } from 'typeorm';
 
 import {
   BaseLocale,
@@ -40,17 +40,6 @@ export class SearchQueryPipe implements PipeTransform {
     if (!Number.isInteger(res.offset) || res.offset < 0) {
       throw new HttpException(
         'La valeur du champ "offset" doit être un entier positif (défaut : 0)',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
-    if (query.deleted === 'false') {
-      res.filters.deletedAt = IsNull();
-    } else if (query.deleted === 'true') {
-      res.filters.deletedAt = Not(IsNull());
-    } else if (query.deleted) {
-      throw new HttpException(
-        'La valeur du champ "deleted" est invalide',
         HttpStatus.BAD_REQUEST,
       );
     }

@@ -645,7 +645,7 @@ describe('TASK MODULE', () => {
       expect(resultBal).toHaveLength(2);
     });
 
-    it('should delete and soft delete bals from given communes', async () => {
+    it('should delete bals from given communes', async () => {
       process.env.RESET_COMMUNES_FOR_WEBINAIRE = '27115,37131';
 
       const balPublished1 = await createBal({
@@ -678,28 +678,22 @@ describe('TASK MODULE', () => {
 
       await resetCommuneForWebinaireTask.run();
 
-      const resultBalPublished1 = await balRepository.findOne({
-        where: { id: balPublished1 },
-        withDeleted: true,
+      const resultBalPublished1 = await balRepository.findOneBy({
+        id: balPublished1,
       });
       expect(resultBalPublished1).toBeNull();
 
-      const resultBalPublished2 = await balRepository.findOne({
-        where: { id: balPublished2 },
-        withDeleted: true,
+      const resultBalPublished2 = await balRepository.findOneBy({
+        id: balPublished2,
       });
       expect(resultBalPublished2).toBeNull();
 
-      const resultBalPublished3 = await balRepository.findOne({
-        where: { id: balPublished3 },
-        withDeleted: true,
+      const resultBalPublished3 = await balRepository.findOneBy({
+        id: balPublished3,
       });
       expect(resultBalPublished3).toBeTruthy();
 
-      const resultBalDraft = await balRepository.findOne({
-        where: { id: balDraft },
-        withDeleted: true,
-      });
+      const resultBalDraft = await balRepository.findOneBy({ id: balDraft });
       expect(resultBalDraft).toBeNull();
     });
   });

@@ -8,9 +8,6 @@ export class SearchBaseLocalQuery {
   offset?: string = '0';
 
   @ApiProperty({ required: false, nullable: false })
-  deleted?: string;
-
-  @ApiProperty({ required: false, nullable: false })
   commune?: string;
 
   @ApiProperty({ required: false, nullable: false })
