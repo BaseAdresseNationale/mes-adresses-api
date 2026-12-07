@@ -20,7 +20,7 @@ async function bootstrap() {
     .setVersion('2.0')
     .addBearerAuth(
       {
-        description: `Please enter the authentication token`,
+        description: `Delegation JWT from mes-donnees-geo (one commune, 5 min) or ADMIN_TOKEN`,
         name: 'Authorization',
         type: 'http',
         in: 'Header',
