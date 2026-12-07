@@ -22,13 +22,11 @@ import {
 import { BaseLocaleModule } from '@/modules/base_locale/base_locale.module';
 import { Repository } from 'typeorm';
 import { ApiError, Report, Signalement } from '@/shared/openapi-signalement';
-import { MailerModule } from '@/shared/test/mailer.module.test';
 import { SignalementService } from '@/modules/signalement/signalement.service';
 import { OpenAPISignalementService } from '@/modules/signalement/openAPI-signalement.service';
 import { SignalementController } from '@/modules/signalement/signalement.controller';
 import { BaseLocaleMiddleware } from '@/modules/base_locale/base_locale.middleware';
 import {
-  token,
   updatedAt,
   createdAt,
   deleteRepositories,
@@ -37,6 +35,7 @@ import {
   initTypeormRepository,
   startPostgresContainer,
   stopPostgresContainer,
+  signTestDelegation,
 } from './typeorm.utils';
 
 const signalement = {
@@ -150,12 +149,7 @@ describe('SIGNALEMENT MODULE', () => {
     await startPostgresContainer();
     // INIT MODULE
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [
-        getTypeORMModule(),
-        BaseLocaleModule,
-        MailerModule,
-        SignalementModule,
-      ],
+      imports: [getTypeORMModule(), BaseLocaleModule, SignalementModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
@@ -182,7 +176,6 @@ describe('SIGNALEMENT MODULE', () => {
       createdAt,
       updatedAt,
       status: props.status ?? StatusBaseLocalEnum.DRAFT,
-      token,
       ...props,
     };
     const entityToInsert = repositories.bals.create(payload);
@@ -202,7 +195,7 @@ describe('SIGNALEMENT MODULE', () => {
       const response = await request(app.getHttpServer())
         .put(`/signalements/${balId}`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(412);
 
       expect(response.body.message).toBe('BaseLocale is not published');
@@ -223,7 +216,7 @@ describe('SIGNALEMENT MODULE', () => {
       const response = await request(app.getHttpServer())
         .put(`/signalements/${balId}`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(412);
 
       expect(response.body.message).toBe(
@@ -246,7 +239,7 @@ describe('SIGNALEMENT MODULE', () => {
       await request(app.getHttpServer())
         .put(`/signalements/${balId}`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(200);
     });
   });
@@ -261,7 +254,7 @@ describe('SIGNALEMENT MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/signalements/${balId}/${signalement.id}`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(200);
 
       expect(response.body.id).toBe(signalement.id);
@@ -295,7 +288,7 @@ describe('SIGNALEMENT MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/signalements/${balId}/${alert.id}`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(200);
 
       expect(response.body.id).toBe(alert.id);
@@ -312,7 +305,7 @@ describe('SIGNALEMENT MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/signalements/${balId}/${signalement.id}`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(412);
 
       expect(response.body.message).toBe('BaseLocale is not published');
@@ -327,7 +320,7 @@ describe('SIGNALEMENT MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/signalements/${balId}/${signalement.id}`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(412);
 
       expect(response.body.message).toBe(
@@ -377,7 +370,7 @@ describe('SIGNALEMENT MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/signalements/${balId}/unknown-id`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(404);
 
       expect(response.body.message).toBe('Report unknown-id not found');
@@ -395,7 +388,7 @@ describe('SIGNALEMENT MODULE', () => {
       const response = await request(app.getHttpServer())
         .put(`/signalements/${balId}/${signalement.id}`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(412);
 
       expect(response.body.message).toBe('BaseLocale is not published');
@@ -415,7 +408,7 @@ describe('SIGNALEMENT MODULE', () => {
       const response = await request(app.getHttpServer())
         .put(`/signalements/${balId}/${signalement.id}`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(412);
 
       expect(response.body.message).toBe(
@@ -437,7 +430,7 @@ describe('SIGNALEMENT MODULE', () => {
       await request(app.getHttpServer())
         .put(`/signalements/${balId}/${signalement.id}`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(200);
 
       expect(
@@ -479,7 +472,7 @@ describe('SIGNALEMENT MODULE', () => {
       await request(app.getHttpServer())
         .put(`/signalements/${balId}/${alert.id}`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(200);
 
       expect(OpenAPISignalementServiceMock.updateAlert).toHaveBeenCalledWith(
@@ -529,7 +522,7 @@ describe('SIGNALEMENT MODULE', () => {
       await request(app.getHttpServer())
         .put(`/signalements/${balId}/${alert.id}`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(200);
 
       expect(OpenAPISignalementServiceMock.updateAlert).toHaveBeenCalledWith(
@@ -594,7 +587,7 @@ describe('SIGNALEMENT MODULE', () => {
       const response = await request(app.getHttpServer())
         .put(`/signalements/${balId}/unknown-id`)
         .send(payload)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('37003')}`)
         .expect(404);
 
       expect(response.body.message).toBe('Report unknown-id not found');

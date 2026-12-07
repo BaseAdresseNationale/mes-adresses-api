@@ -24,7 +24,6 @@ import {
 } from '@/lib/utils/delegation.utils';
 
 // VAR
-export const token = 'xxxx';
 
 // DELEGATION (JWT Ed25519 signé par mes-donnees-geo)
 const DELEGATION_KID = 'test-key';
@@ -137,7 +136,6 @@ export async function createBal(props: Partial<BaseLocale> = {}) {
     createdAt: createdAt,
     updatedAt: updatedAt,
     status: props.status ?? StatusBaseLocalEnum.DRAFT,
-    token: token,
     ...props,
   };
   const entityToInsert = repositories.bals.create(payload);

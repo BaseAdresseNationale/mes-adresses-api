@@ -14,9 +14,6 @@ export class SearchBaseLocalQuery {
   commune?: string;
 
   @ApiProperty({ required: false, nullable: false })
-  email?: string;
-
-  @ApiProperty({ required: false, nullable: false })
   status?: string;
 
   @ApiProperty({ required: false, nullable: false })

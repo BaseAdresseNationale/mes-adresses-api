@@ -49,9 +49,5 @@ function isDelegatedAdmin(req: CustomRequest, baseLocale: BaseLocale) {
 }
 
 export function isAdmin(req: CustomRequest, baseLocale: BaseLocale) {
-  return (
-    req.headers.authorization === `Bearer ${baseLocale.token}` ||
-    isSuperAdmin(req) ||
-    isDelegatedAdmin(req, baseLocale)
-  );
+  return isSuperAdmin(req) || isDelegatedAdmin(req, baseLocale);
 }

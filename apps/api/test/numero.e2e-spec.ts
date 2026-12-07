@@ -11,10 +11,8 @@ import { PositionTypeEnum } from '@/shared/entities/position.entity';
 
 import { NumeroModule } from '@/modules/numeros/numero.module';
 import { UpdateNumeroDTO } from '@/modules/numeros/dto/update_numero.dto';
-import { MailerModule } from '@/shared/test/mailer.module.test';
 import { Repository } from 'typeorm';
 import {
-  token,
   updatedAt,
   createBal,
   createNumero,
@@ -25,6 +23,7 @@ import {
   initTypeormRepository,
   startPostgresContainer,
   stopPostgresContainer,
+  signTestDelegation,
 } from './typeorm.utils';
 
 describe('NUMERO', () => {
@@ -42,7 +41,7 @@ describe('NUMERO', () => {
     await startPostgresContainer();
     // INIT MODULE
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [getTypeORMModule(), NumeroModule, MailerModule],
+      imports: [getTypeORMModule(), NumeroModule],
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe());
@@ -104,7 +103,7 @@ describe('NUMERO', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/numeros/${numeroId}`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(200);
       expect(response.body.comment).toEqual('coucou');
     });
@@ -133,7 +132,7 @@ describe('NUMERO', () => {
       const response = await request(app.getHttpServer())
         .put(`/numeros/${numeroId}`)
         .send(updatedNumero)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('08053')}`)
         .expect(200);
 
       expect(response.body.id).toEqual(numeroId);
@@ -163,7 +162,7 @@ describe('NUMERO', () => {
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}`)
         .send(updatedNumero)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(404);
     });
 
@@ -181,7 +180,7 @@ describe('NUMERO', () => {
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}`)
         .send(updatedNumero)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(404);
     });
 
@@ -199,7 +198,7 @@ describe('NUMERO', () => {
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}`)
         .send(updatedNumero)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(404);
     });
 
@@ -246,7 +245,7 @@ describe('NUMERO', () => {
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}`)
         .send(updatedNumero)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(200);
 
       const voieDbAfter = await repositories.voies.findOneBy({ id: voieId });
@@ -273,7 +272,7 @@ describe('NUMERO', () => {
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}`)
         .send(updatedNumero)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(200);
 
       const numeroDbAfter = await repositories.numeros.findOneBy({
@@ -313,7 +312,7 @@ describe('NUMERO', () => {
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}`)
         .send(updatedNumero)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(200);
 
       const voieDbAfter = await repositories.voies.findOneBy({ id: voieId });
@@ -346,7 +345,7 @@ describe('NUMERO', () => {
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}`)
         .send(updatedNumero)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(200);
 
       const voie1DbAfter: Voie = await repositories.voies.findOneBy({
@@ -373,7 +372,7 @@ describe('NUMERO', () => {
 
       await request(app.getHttpServer())
         .delete(`/numeros/${numeroId}`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(204);
 
       const numeroDeleted: Numero = await repositories.numeros.findOneBy({
@@ -395,7 +394,7 @@ describe('NUMERO', () => {
       const numeroId = new ObjectId();
       await request(app.getHttpServer())
         .delete(`/numeros/${numeroId}`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(404);
     });
 
@@ -438,7 +437,7 @@ describe('NUMERO', () => {
 
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}/soft-delete`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(204);
 
       const numeroDeleted: Numero = await repositories.numeros.findOneBy({
@@ -460,7 +459,7 @@ describe('NUMERO', () => {
       const numeroId = new ObjectId();
       await request(app.getHttpServer())
         .put(`/numeros/${numeroId}/soft-delete`)
-        .set('authorization', `Bearer ${token}`)
+        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
         .expect(404);
     });
 

@@ -8,10 +8,9 @@ import {
 } from '@/shared/entities/base_locale.entity';
 
 import { BaseLocaleService } from '@/modules/base_locale/base_locale.service';
-import { filterSensitiveFields } from '@/modules/base_locale/utils/base_locale.utils';
 import { BasesLocalesStatusDTO } from '@/modules/stats/dto/bases_locales_status.dto';
 import { BasesLocalesCreationDTO } from '@/modules/stats/dto/bases_locales_creations.dto';
-import { Between, FindOptionsSelect, FindOptionsWhere, In, Not } from 'typeorm';
+import { Between, FindOptionsSelect, FindOptionsWhere, In } from 'typeorm';
 
 @Injectable()
 export class StatsService {
@@ -23,9 +22,8 @@ export class StatsService {
   public async findBalInCodeCommuneWithFields(
     fields: string[] = [],
     codeCommunes: string[] = [],
-  ): Promise<Omit<BaseLocale, 'token' | 'emails'>[]> {
+  ): Promise<BaseLocale[]> {
     const where: FindOptionsWhere<BaseLocale> = {
-      status: Not(StatusBaseLocalEnum.DEMO),
       ...(codeCommunes &&
         codeCommunes.length > 0 && { commune: In(codeCommunes) }),
     };
@@ -36,12 +34,7 @@ export class StatsService {
       });
     }
 
-    const bals: BaseLocale[] = await this.baseLocaleService.findMany(
-      where,
-      select,
-    );
-
-    return bals.map((bal) => filterSensitiveFields(bal));
+    return this.baseLocaleService.findMany(where, select);
   }
 
   public async findBalsStatusRepartition(): Promise<BasesLocalesStatusDTO[]> {

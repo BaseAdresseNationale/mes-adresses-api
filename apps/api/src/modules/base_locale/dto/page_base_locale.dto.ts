@@ -17,7 +17,5 @@ export class PageBaseLocaleDTO {
     type: () => ExtendedBaseLocaleDTO,
     isArray: true,
   })
-  results?: Array<
-    ExtendedBaseLocaleDTO | Omit<ExtendedBaseLocaleDTO, 'token' | 'emails'>
-  >;
+  results?: ExtendedBaseLocaleDTO[];
 }

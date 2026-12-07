@@ -35,7 +35,6 @@ import { Toponyme } from '@/shared/entities/toponyme.entity';
 import { BaseLocale } from '@/shared/entities/base_locale.entity';
 import { Voie } from '@/shared/entities/voie.entity';
 import { PublicationService } from '@/shared/modules/publication/publication.service';
-import { getEditorUrl } from '@/shared/utils/mailer.utils';
 
 import { BaseLocaleService } from '@/modules/base_locale/base_locale.service';
 import { CreateBaseLocaleDTO } from '@/modules/base_locale/dto/create_base_locale.dto';
@@ -49,15 +48,12 @@ import { ToponymeService } from '@/modules/toponyme/toponyme.service';
 import { CreateVoieDTO } from '@/modules/voie/dto/create_voie.dto';
 import { ExtentedToponymeDTO } from '@/modules/toponyme/dto/extended_toponyme.dto';
 import { CreateToponymeDTO } from '@/modules/toponyme/dto/create_toponyme.dto';
-import { filterSensitiveFields } from '@/modules/base_locale/utils/base_locale.utils';
 import {
   BaseLocaleWithHabilitationDTO,
   ExtendedBaseLocaleDTO,
 } from './dto/extended_base_locale.dto';
 import { ExtendedVoieDTO, VoieMetas } from '../voie/dto/extended_voie.dto';
 import { UpdateBaseLocaleDTO } from './dto/update_base_locale.dto';
-import { UpdateBaseLocaleDemoDTO } from './dto/update_base_locale_demo.dto';
-import { CreateDemoBaseLocaleDTO } from './dto/create_demo_base_locale.dto';
 import { PageBaseLocaleDTO } from './dto/page_base_locale.dto';
 import { SearchBaseLocalQuery } from './dto/search_base_locale.query';
 import {
@@ -66,17 +62,14 @@ import {
 } from './pipe/search_query.pipe';
 import { ImportFileBaseLocaleDTO } from './dto/import_file_base_locale.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { RecoverBaseLocaleDTO } from './dto/recover_base_locale.dto';
 import { AllDeletedInBalDTO } from './dto/all_deleted_in_bal.dto';
 import { BatchNumeroResponseDTO } from '../numeros/dto/batch_numero_response.dto';
-import { isSuperAdmin } from '@/lib/utils/is-admin.utils';
 import { SearchNumeroDTO } from '../numeros/dto/search_numero.dto';
 import { FindNumerosQueryDTO } from '../numeros/dto/find_numeros_query.dto';
 import { Numero } from '@/shared/entities/numero.entity';
 import { filterComments } from '@/shared/utils/filter.utils';
 import { In, IsNull } from 'typeorm';
 import { FindManyBaseLocalDTO } from './dto/find_many_base_locale.dto';
-import { RecoverCommuneDTO } from './dto/recover_commune.dto';
 import { HabilitationService } from './sub_modules/habilitation/habilitation.service';
 import { DraftBalGuard } from '@/lib/guards/draft_bal.guard';
 
@@ -116,25 +109,6 @@ export class BaseLocaleController {
     res.status(HttpStatus.OK).json(newBaseLocale);
   }
 
-  @Post('create-demo')
-  @ApiOperation({
-    summary: 'Create a base locale',
-    operationId: 'createBaseLocaleDemo',
-  })
-  @ApiBody({ type: CreateDemoBaseLocaleDTO, required: true })
-  @ApiResponse({ status: HttpStatus.OK, type: BaseLocale })
-  async createDemoBaseLocale(
-    @Body(new ValidationPipe({ whitelist: true }))
-    createDemoBaseLocaleDTO: CreateDemoBaseLocaleDTO,
-    @Res() res: Response,
-  ) {
-    const newDemoBaseLocale = await this.baseLocaleService.createDemo(
-      createDemoBaseLocaleDTO,
-    );
-
-    res.status(HttpStatus.OK).json(newDemoBaseLocale);
-  }
-
   @Get('/search')
   @ApiOperation({
     summary: 'Search BAL by filters',
@@ -145,33 +119,21 @@ export class BaseLocaleController {
     status: HttpStatus.OK,
     type: PageBaseLocaleDTO,
   })
-  @ApiBearerAuth('admin-token')
   async searchBaseLocale(
-    @Req() req: CustomRequest,
     @Query(SearchQueryPipe)
-    { filters, email, limit, offset }: SearchQueryTransformed,
+    { filters, limit, offset }: SearchQueryTransformed,
     @Res() res: Response,
   ) {
     const basesLocales: BaseLocale[] = await this.baseLocaleService.searchMany(
       filters,
-      email,
       limit,
       offset,
     );
     const count: number = await this.baseLocaleService.count(filters);
-    const results: Array<
-      ExtendedBaseLocaleDTO | Omit<ExtendedBaseLocaleDTO, 'token' | 'emails'>
-    > = [];
+    const results: ExtendedBaseLocaleDTO[] = [];
 
     for (const bal of basesLocales) {
-      const balExtended: ExtendedBaseLocaleDTO =
-        await this.baseLocaleService.extendWithNumeros(bal);
-      const balExtendedFiltered:
-        | ExtendedBaseLocaleDTO
-        | Omit<ExtendedBaseLocaleDTO, 'token' | 'emails'> = isSuperAdmin(req)
-        ? balExtended
-        : filterSensitiveFields(balExtended);
-      results.push(balExtendedFiltered);
+      results.push(await this.baseLocaleService.extendWithNumeros(bal));
     }
     const page: PageBaseLocaleDTO = {
       offset,
@@ -208,21 +170,14 @@ export class BaseLocaleController {
       ),
     );
 
-    const filteredExtendedBasesLocales: Omit<
-      ExtendedBaseLocaleDTO,
-      'token' | 'emails'
-    >[] = extendedBasesLocales.map((baseLocale) =>
-      filterSensitiveFields(baseLocale),
-    );
-
-    const habilitationIds = filteredExtendedBasesLocales
+    const habilitationIds = extendedBasesLocales
       .filter((baseLocale) => baseLocale.habilitationId)
       .map((baseLocale) => baseLocale.habilitationId);
 
     const habilitationsAreValid =
       await this.habilitationService.areValid(habilitationIds);
 
-    const response = filteredExtendedBasesLocales.map((baseLocale) => ({
+    const response = extendedBasesLocales.map((baseLocale) => ({
       ...baseLocale,
       isHabilitationValid: habilitationsAreValid[baseLocale.habilitationId],
     }));
@@ -256,11 +211,8 @@ export class BaseLocaleController {
     const baseLocale = await this.baseLocaleService.extendWithNumeros(
       req.baseLocale,
     );
-    const response = req.isAdmin
-      ? baseLocale
-      : filterSensitiveFields(baseLocale);
 
-    res.status(HttpStatus.OK).json(response);
+    res.status(HttpStatus.OK).json(baseLocale);
   }
 
   @Put(':baseLocaleId')
@@ -300,30 +252,6 @@ export class BaseLocaleController {
   async deleteOneBaseLocale(@Req() req: CustomRequest, @Res() res: Response) {
     await this.baseLocaleService.deleteOne(req.baseLocale);
     res.status(HttpStatus.NO_CONTENT).json(true);
-  }
-
-  @Put(':baseLocaleId/transform-to-draft')
-  @ApiOperation({
-    summary: 'Update one base locale status to draft',
-    operationId: 'updateBaseLocaleDemoToDraft',
-  })
-  @ApiParam({ name: 'baseLocaleId', required: true, type: String })
-  @ApiBody({ type: UpdateBaseLocaleDemoDTO, required: true })
-  @ApiResponse({ status: HttpStatus.OK, type: BaseLocale })
-  @ApiBearerAuth('admin-token')
-  @UseGuards(AdminGuard)
-  async updateStatusToDraft(
-    @Req() req: CustomRequest,
-    @Body() updateBaseLocaleDemoDTO: UpdateBaseLocaleDemoDTO,
-    @Res() res: Response,
-  ) {
-    const updatedBaseLocale: BaseLocale =
-      await this.baseLocaleService.updateStatusToDraft(
-        req.baseLocale,
-        updateBaseLocaleDemoDTO,
-      );
-
-    res.status(HttpStatus.OK).json(updatedBaseLocale);
   }
 
   @Post(':baseLocaleId/upload')
@@ -371,63 +299,6 @@ export class BaseLocaleController {
     res.status(HttpStatus.OK).json(importStatus);
   }
 
-  @Post('recovery')
-  @ApiOperation({
-    summary: 'Recover BAL access',
-    operationId: 'recoveryBasesLocales',
-  })
-  @ApiBody({
-    type: RecoverBaseLocaleDTO,
-    required: true,
-  })
-  @ApiResponse({ status: HttpStatus.NO_CONTENT })
-  async recoverBALAccess(
-    @Body() recoverBaseLocaleDTO: RecoverBaseLocaleDTO,
-    @Res() res: Response,
-  ) {
-    await this.baseLocaleService.recoverAccess(recoverBaseLocaleDTO);
-
-    res.sendStatus(HttpStatus.NO_CONTENT);
-  }
-
-  @Post('/recovery/commune')
-  @ApiOperation({
-    summary: 'Recover BAL access by commune',
-    operationId: 'recoveryBasesLocalesByCommune',
-  })
-  @ApiBody({
-    type: RecoverCommuneDTO,
-    required: true,
-  })
-  @ApiResponse({ status: HttpStatus.NO_CONTENT })
-  async recoveryBasesLocalesByCommune(
-    @Body() recoverCommuneDTO: RecoverCommuneDTO,
-    @Res() res: Response,
-  ) {
-    await this.baseLocaleService.recoverAccessByCommune(recoverCommuneDTO);
-
-    res.sendStatus(HttpStatus.NO_CONTENT);
-  }
-
-  @Get(':baseLocaleId/:token/recovery')
-  @ApiOperation({
-    summary: 'Restore deleted BAL',
-    operationId: 'recoveryBaseLocale',
-  })
-  @ApiParam({ name: 'baseLocaleId', required: true, type: String })
-  @ApiParam({ name: 'token', required: true, type: String })
-  @ApiResponse({ status: HttpStatus.TEMPORARY_REDIRECT })
-  async BALRecovery(@Req() req: CustomRequest, @Res() res: Response) {
-    if (req.baseLocale.token !== req.params.token) {
-      return res.sendStatus(403);
-    }
-
-    await this.baseLocaleService.restore(req.baseLocale);
-
-    const editorUrl = getEditorUrl(req.baseLocale);
-    res.redirect(307, editorUrl);
-  }
-
   @Post(':baseLocaleId/populate')
   @ApiOperation({
     summary: 'Populate Base Locale',
@@ -460,21 +331,6 @@ export class BaseLocaleController {
     );
 
     res.status(HttpStatus.OK).json(isPopulating);
-  }
-
-  @Post(':baseLocaleId/token/renew')
-  @ApiOperation({
-    summary: 'Renew Base Locale token',
-    operationId: 'renewTokenBaseLocale',
-  })
-  @ApiParam({ name: 'baseLocaleId', required: true, type: String })
-  @ApiResponse({ status: HttpStatus.OK, type: BaseLocale })
-  @ApiBearerAuth('admin-token')
-  @UseGuards(AdminGuard)
-  async renewToken(@Req() req: CustomRequest, @Res() res: Response) {
-    const baseLocale = await this.baseLocaleService.renewToken(req.baseLocale);
-
-    res.status(HttpStatus.OK).json(baseLocale);
   }
 
   @Get(':baseLocaleId/parcelles')
