@@ -1,4 +1,4 @@
-import sharp, { Metadata } from 'sharp';
+import { createCanvas, loadImage } from 'canvas';
 
 const BLASON_BUCKET_URL =
   'https://base-adresse-locale-prod-blasons-communes.s3.fr-par.scw.cloud';
@@ -49,8 +49,60 @@ export const getCommuneFlagUrlFromBal = async (
 
 type CommuneFlagBase64 = {
   dataUrl: string;
-  metadata: Metadata;
+  metadata: { width: number; height: number };
 };
+
+// node-canvas exige width et height sur la balise <svg> : on les déduit du viewBox si absents
+function ensureSvgDimensions(buffer: Buffer): Buffer {
+  const head = buffer.toString('utf8', 0, Math.min(buffer.length, 4096));
+  if (!/<svg[\s>]/i.test(head)) {
+    return buffer;
+  }
+
+  const svg = buffer.toString('utf8');
+  const tagMatch = svg.match(/<svg\b[^>]*>/i);
+  if (!tagMatch) {
+    return buffer;
+  }
+
+  const tag = tagMatch[0];
+  const getAttr = (name: string): string | null =>
+    tag.match(new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i'))?.[1] ??
+    null;
+  const isAbsolute = (value: string | null): boolean =>
+    value !== null && /^\s*[\d.]+\s*(px|pt|pc|mm|cm|in)?\s*$/i.test(value);
+
+  if (isAbsolute(getAttr('width')) && isAbsolute(getAttr('height'))) {
+    return buffer;
+  }
+
+  const viewBox = getAttr('viewBox')
+    ?.trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  const [width, height] =
+    viewBox?.length === 4 && viewBox[2] > 0 && viewBox[3] > 0
+      ? [viewBox[2], viewBox[3]]
+      : [300, 150];
+
+  const cleanedTag = tag
+    .replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/gi, '')
+    .replace(/<svg\b/i, `<svg width="${width}" height="${height}"`);
+
+  return Buffer.from(svg.replace(tag, cleanedTag), 'utf8');
+}
+
+async function toPng(
+  buffer: Buffer,
+): Promise<{ pngBuffer: Buffer; width: number; height: number }> {
+  const image = await loadImage(ensureSvgDimensions(buffer));
+  const width = Math.round(image.width);
+  const height = Math.round(image.height);
+  const canvas = createCanvas(width, height);
+  canvas.getContext('2d').drawImage(image, 0, 0, width, height);
+
+  return { pngBuffer: canvas.toBuffer('image/png'), width, height };
+}
 
 export const getCommuneFlagBase64PNG = async (
   codeCommune: string,
@@ -68,13 +120,11 @@ export const getCommuneFlagBase64PNG = async (
         '',
       );
       const svgBuffer = Buffer.from(base64Data, 'base64');
-      const sharpImage = sharp(svgBuffer);
-      const metadata = await sharpImage.metadata();
-      const pngBuffer = await sharpImage.png().toBuffer();
+      const { pngBuffer, width, height } = await toPng(svgBuffer);
 
       return {
         dataUrl: `data:image/png;base64,${pngBuffer.toString('base64')}`,
-        metadata,
+        metadata: { width, height },
       };
     } else if (
       communeFlagUrl.startsWith('https://') ||
@@ -88,14 +138,12 @@ export const getCommuneFlagBase64PNG = async (
         );
         return null;
       }
-      const imageBuffer = await response.arrayBuffer();
-      const sharpImage = sharp(imageBuffer);
-      const metadata = await sharpImage.metadata();
-      const pngBuffer = await sharpImage.png().toBuffer();
+      const imageBuffer = Buffer.from(await response.arrayBuffer());
+      const { pngBuffer, width, height } = await toPng(imageBuffer);
 
       return {
         dataUrl: `data:image/png;base64,${pngBuffer.toString('base64')}`,
-        metadata,
+        metadata: { width, height },
       };
     } else {
       return null;
