@@ -53,6 +53,15 @@ export class ScheduleTaskService {
     );
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async removeDemoBALsOlderThanAMonth() {
+    await this.taskQueue.add(
+      TaskTitle.REMOVE_DEMO_BAL,
+      {},
+      { priority: PriorityEnum.LOW },
+    );
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async uploadTraces() {
     await this.taskQueue.add(

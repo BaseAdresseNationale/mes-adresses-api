@@ -6,7 +6,9 @@ import { Repository } from 'typeorm';
 
 import { BaseLocale } from '@/shared/entities/base_locale.entity';
 import { BaseLocaleModule } from '@/modules/base_locale/base_locale.module';
+import { MailerModule } from '@/shared/test/mailer.module.test';
 import {
+  token,
   updatedAt,
   createBal,
   createNumero,
@@ -18,7 +20,6 @@ import {
   initTypeormRepository,
   startPostgresContainer,
   stopPostgresContainer,
-  signTestDelegation,
 } from './typeorm.utils';
 
 describe('TILES MODULE', () => {
@@ -33,7 +34,7 @@ describe('TILES MODULE', () => {
   beforeAll(async () => {
     await startPostgresContainer();
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [getTypeORMModule(), BaseLocaleModule],
+      imports: [getTypeORMModule(), BaseLocaleModule, MailerModule],
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe());
@@ -142,7 +143,7 @@ describe('TILES MODULE', () => {
       await request(app.getHttpServer())
         .put(`/bases-locales/${balId}/numeros/batch`)
         .send({ numerosIds: [numeroId], changes: { certifie: true } })
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       const response = await request(app.getHttpServer())

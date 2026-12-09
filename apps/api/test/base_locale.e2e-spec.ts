@@ -21,6 +21,7 @@ import { UpdateBatchNumeroDTO } from '@/modules/numeros/dto/update_batch_numero.
 import { DeleteBatchNumeroDTO } from '@/modules/numeros/dto/delete_batch_numero.dto';
 import { CreateVoieDTO } from '@/modules/voie/dto/create_voie.dto';
 import { CreateToponymeDTO } from '@/modules/toponyme/dto/create_toponyme.dto';
+import { MailerModule } from '@/shared/test/mailer.module.test';
 import { Repository } from 'typeorm';
 import {
   createBal,
@@ -41,7 +42,8 @@ const BAN_API_URL = 'BAN_API_URL';
 process.env.BAN_API_URL = BAN_API_URL;
 process.env.ADMIN_TOKEN = 'admin-token-test';
 
-const baseLocaleProperties = [
+const baseLocaleAdminProperties = ['token', 'emails'];
+const baseLocalePublicProperties = [
   'id',
   'importType',
   'banId',
@@ -71,6 +73,7 @@ describe('BASE LOCAL MODULE', () => {
     toponymes: Repository<Toponyme>;
   };
   // VAR
+  const token = 'xxxx';
   const createdAt = new Date('2000-01-01');
   const updatedAt = new Date('2000-01-02');
   // AXIOS
@@ -81,7 +84,7 @@ describe('BASE LOCAL MODULE', () => {
     await startPostgresContainer();
     // INIT MODULE
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [getTypeORMModule(), BaseLocaleModule],
+      imports: [getTypeORMModule(), BaseLocaleModule, MailerModule],
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe());
@@ -170,7 +173,7 @@ describe('BASE LOCAL MODULE', () => {
       const response = await request(app.getHttpServer())
         .put(`/bases-locales/${balId}/numeros/batch`)
         .send(updateBtach)
-        .set('authorization', `Bearer ${signTestDelegation('08053')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       expect(response.body.modifiedCount).toEqual(2);
@@ -256,7 +259,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .put(`/bases-locales/${balId}/numeros/batch`)
         .send(updateBtach)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(400);
     });
 
@@ -277,7 +280,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .put(`/bases-locales/${balId}/numeros/batch`)
         .send(updateBtach)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(404);
     });
 
@@ -298,7 +301,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .put(`/bases-locales/${balId}/numeros/batch`)
         .send(updateBtach)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(404);
     });
   });
@@ -330,7 +333,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .put(`/bases-locales/${balId}/numeros/batch/soft-delete`)
         .send(deleteBtach)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(204);
       const numero1After: Numero = await repositories.numeros.findOne({
         where: { id: numeroId1 },
@@ -376,7 +379,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .put(`/bases-locales/${balId}/numeros/batch/soft-delete`)
         .send(deleteBtach)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(400);
     });
   });
@@ -410,7 +413,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .delete(`/bases-locales/${balId}/numeros/batch/`)
         .send(deleteBtach)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(204);
 
       const numero1After: Numero = await repositories.numeros.findOneBy({
@@ -460,7 +463,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .delete(`/bases-locales/${balId}/numeros/batch`)
         .send(deleteBtach)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(400);
     });
   });
@@ -518,6 +521,7 @@ describe('BASE LOCAL MODULE', () => {
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/csv`)
         .send(deleteBtach)
+        .set('token', token)
         .expect(200);
       expect(response.headers['content-disposition']).toEqual(
         'attachment; filename="bal.csv"',
@@ -564,6 +568,7 @@ describe('BASE LOCAL MODULE', () => {
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/voies/csv`)
         .send(deleteBtach)
+        .set('token', token)
         .expect(200);
       expect(response.headers['content-disposition']).toEqual(
         'attachment; filename="liste-des-voies.csv"',
@@ -584,11 +589,13 @@ describe('BASE LOCAL MODULE', () => {
     it('Search 200', async () => {
       const balId1 = await createBal({
         nom: 'bal',
+        token: 'coucou',
+        emails: ['living@data.com'],
         commune: '55326',
       });
 
       const response = await request(app.getHttpServer())
-        .get(`/bases-locales/search?commune=55326`)
+        .get(`/bases-locales/search?commune=55326&email=living@data.com`)
         .expect(200);
 
       const results = {
@@ -618,6 +625,7 @@ describe('BASE LOCAL MODULE', () => {
       const createBALDTO = {
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       };
 
       const resBan = {
@@ -632,14 +640,15 @@ describe('BASE LOCAL MODULE', () => {
         .onGet(`${BAN_API_URL}/api/district/cog/27115`)
         .reply(200, resBan);
 
+      // Création publique, comme avant (utilisée par mes-adresses)
       const response = await request(app.getHttpServer())
         .post(`/bases-locales`)
-        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
         .send(createBALDTO)
         .expect(200);
 
       expect(response.body).toMatchObject({
         nom: 'foo',
+        emails: ['me@domain.co'],
         status: 'draft',
         commune: '27115',
         deletedAt: null,
@@ -658,6 +667,8 @@ describe('BASE LOCAL MODULE', () => {
         error: 'Bad Request',
         message: [
           'nom should not be empty',
+          'each value in emails must be an email',
+          'emails should not be empty',
           "Le champ commune : undefined n'est pas valide",
         ],
         statusCode: 400,
@@ -667,6 +678,7 @@ describe('BASE LOCAL MODULE', () => {
     it('Create a BaseLocale with invalid commune 400', async () => {
       const createBALDTO = {
         nom: 'foo',
+        emails: ['me@domain.co'],
         commune: '00000',
       };
       const response = await request(app.getHttpServer())
@@ -683,68 +695,37 @@ describe('BASE LOCAL MODULE', () => {
     });
   });
 
-  describe('POST /bases-locales without delegation for the commune', () => {
-    const createBALDTO = {
-      nom: 'foo',
-      commune: '27115',
-    };
-
-    it('Create 403 without authorization', async () => {
-      await request(app.getHttpServer())
-        .post(`/bases-locales`)
-        .send(createBALDTO)
-        .expect(403);
-    });
-
-    it('Create 403 with a delegation for another commune', async () => {
-      await request(app.getHttpServer())
-        .post(`/bases-locales`)
-        .set('authorization', `Bearer ${signTestDelegation('91534')}`)
-        .send(createBALDTO)
-        .expect(403);
-    });
-
-    it('Create 403 with an expired delegation', async () => {
-      const now = Math.floor(Date.now() / 1000);
-      await request(app.getHttpServer())
-        .post(`/bases-locales`)
-        .set(
-          'authorization',
-          `Bearer ${signTestDelegation('27115', {
-            iat: now - 600,
-            exp: now - 300,
-          })}`,
-        )
-        .send(createBALDTO)
-        .expect(403);
-    });
-  });
-
   describe('GET /bases-locales/:id', () => {
     it('Get 200 with admin token', async () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}`)
-        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
       expect(
         Object.keys(response.body).sort((a, b) => a.localeCompare(b)),
-      ).toEqual(baseLocaleProperties.sort((a, b) => a.localeCompare(b)));
+      ).toEqual(
+        [...baseLocaleAdminProperties, ...baseLocalePublicProperties].sort(
+          (a, b) => a.localeCompare(b),
+        ),
+      );
     });
     it('Get 200 without admin token', async () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}`)
         .expect(200);
       expect(
         Object.keys(response.body).sort((a, b) => a.localeCompare(b)),
-      ).toEqual(baseLocaleProperties.sort((a, b) => a.localeCompare(b)));
+      ).toEqual(baseLocalePublicProperties.sort((a, b) => a.localeCompare(b)));
     });
     it('Get 404 with invalid ID', async () => {
       const response = await request(app.getHttpServer())
@@ -759,6 +740,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
       const voidId = await createVoie(balId, {
         nom: 'rue',
@@ -782,6 +764,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
       const voidId = await createVoie(balId, {
         nom: 'rue',
@@ -808,31 +791,36 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const updateBALDTO = {
         nom: 'bar',
         commune: '27115',
+        emails: ['me@domain.co', 'metoo@domain.co'],
       };
 
       const response = await request(app.getHttpServer())
         .put(`/bases-locales/${balId}`)
-        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
+        .set('authorization', `Bearer ${token}`)
         .send(updateBALDTO)
         .expect(200);
 
       expect(response.body.nom).toEqual('bar');
+      expect(response.body.emails).toEqual(['me@domain.co', 'metoo@domain.co']);
     });
 
     it('Update 403 without admin token', async () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const updateBALDTO = {
         nom: 'bar',
         commune: '27115',
+        emails: ['me@domain.co', 'metoo@domain.co'],
       };
 
       await request(app.getHttpServer())
@@ -841,10 +829,27 @@ describe('BASE LOCAL MODULE', () => {
         .expect(403);
     });
 
+    it('Update 200 with a delegation for the commune', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: ['me@domain.co'],
+      });
+
+      const response = await request(app.getHttpServer())
+        .put(`/bases-locales/${balId}`)
+        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
+        .send({ nom: 'bar' })
+        .expect(200);
+
+      expect(response.body.nom).toEqual('bar');
+    });
+
     it('Update 403 with a delegation for another commune', async () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       await request(app.getHttpServer())
@@ -858,50 +863,115 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const updateBALDTO = {
         nom: '',
+        emails: [],
       };
 
       const response = await request(app.getHttpServer())
         .put(`/bases-locales/${balId}`)
-        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
+        .set('authorization', `Bearer ${token}`)
         .send(updateBALDTO)
         .expect(400);
 
       expect(response.body).toEqual({
         error: 'Bad Request',
-        message: ['nom should not be empty'],
+        message: ['nom should not be empty', 'emails should not be empty'],
         statusCode: 400,
+      });
+    });
+
+    it('Update 412 modify a demo base locale', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: ['me@domain.co'],
+        status: StatusBaseLocalEnum.DEMO,
+      });
+
+      const updateBALDTO = {
+        status: StatusBaseLocalEnum.PUBLISHED,
+      };
+
+      await request(app.getHttpServer())
+        .put(`/bases-locales/${balId}`)
+        .set('authorization', `Bearer ${token}`)
+        .send(updateBALDTO)
+        .expect(412);
+    });
+  });
+
+  describe('PUT /bases-locales/:id/transform-to-draft', () => {
+    it('Transform to draft 200', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: [],
+        status: StatusBaseLocalEnum.DEMO,
+      });
+
+      const response = await request(app.getHttpServer())
+        .put(`/bases-locales/${balId}/transform-to-draft`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ nom: 'bar', email: 'me@mail.co' })
+        .expect(200);
+
+      expect(response.body).toMatchObject({
+        nom: 'bar',
+        emails: ['me@mail.co'],
+        status: 'draft',
+      });
+    });
+
+    it('Transform to draft 412', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: ['me@domain.co'],
+        status: StatusBaseLocalEnum.DRAFT,
+      });
+
+      const response = await request(app.getHttpServer())
+        .put(`/bases-locales/${balId}/transform-to-draft`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ nom: 'bar', email: 'me@mail.co' })
+        .expect(412);
+
+      expect(response.body).toEqual({
+        message:
+          'La Base Adresse Locale n’est pas une Base Adresse Locale de démonstration.',
+        statusCode: 412,
       });
     });
   });
 
   describe('DELETE /bases-locales/:id', () => {
-    it('Delete BAL with admin token (soft delete) 204', async () => {
+    it('Delete demo BAL with admin token (hard delete) 204', async () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
+        status: StatusBaseLocalEnum.DEMO,
       });
 
       await request(app.getHttpServer())
         .delete(`/bases-locales/${balId}`)
-        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(204);
 
-      const baseLocale = await repositories.bals.findOne({
-        where: { id: balId },
-        withDeleted: true,
-      });
+      const baseLocale = await repositories.bals.findOneBy({ id: balId });
 
-      expect(baseLocale.deletedAt).not.toBeNull();
+      expect(baseLocale).toBeNull();
     });
 
     it('Delete BAL without admin token 403', async () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       await request(app.getHttpServer())
@@ -910,11 +980,77 @@ describe('BASE LOCAL MODULE', () => {
     });
   });
 
+  describe('GET /bases-locales/:id/:token/recovery', () => {
+    it('Restore deleted BAL', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: ['me@domain.co'],
+        deletedAt: new Date(),
+      });
+
+      await request(app.getHttpServer())
+        .get(`/bases-locales/${balId}/${token}/recovery`)
+        .expect(307);
+
+      const baseLocale = await repositories.bals.findOneBy({ id: balId });
+
+      expect(baseLocale.deletedAt).toBeNull();
+    });
+
+    it('Restore deleted BAL / invalid token', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: ['me@domain.co'],
+        deletedAt: new Date(),
+      });
+
+      await request(app.getHttpServer())
+        .get(`/bases-locales/${balId}/blabla/recovery`)
+        .expect(403);
+    });
+  });
+
+  describe('POST /bases-locales/recovery', () => {
+    it('Renew token / dele', async () => {
+      const balId = await createBal({
+        nom: 'foo',
+        commune: '27115',
+        emails: ['me@domain.co'],
+        deletedAt: new Date(),
+      });
+
+      const body = {
+        id: balId,
+        email: 'me@domain.co',
+      };
+
+      await request(app.getHttpServer())
+        .post(`/bases-locales/recovery`)
+        .send(body)
+        .expect(204);
+    });
+
+    it('Renew token / invalid balId', async () => {
+      const body = {
+        id: '42',
+        email: 'me@domain.co',
+      };
+
+      await request(app.getHttpServer())
+        .post(`/bases-locales/recovery`)
+        .send(body)
+        .expect(400);
+    });
+  });
+
   describe('GET /bases-locales/:id/parcelles', () => {
     it('GET all assigned parcelles', async () => {
       const balId = await createBal({
         nom: 'bal',
         commune: '27115',
+        emails: ['me@domain.co'],
         deletedAt: new Date(),
       });
       const voieId = await createVoie(balId, { nom: 'rue de hou' });
@@ -941,6 +1077,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const voieId = await createVoie(balId, {
@@ -979,6 +1116,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const voie: CreateVoieDTO = {
@@ -990,7 +1128,7 @@ describe('BASE LOCAL MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/voies`)
-        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
+        .set('authorization', `Bearer ${token}`)
         .send(voie)
         .expect(201);
 
@@ -1011,6 +1149,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const voie: CreateVoieDTO = {
@@ -1032,6 +1171,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const toponymeId = await createToponyme(balId, {
@@ -1057,6 +1197,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const toponyme: CreateToponymeDTO = {
@@ -1066,7 +1207,7 @@ describe('BASE LOCAL MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/toponymes`)
-        .set('authorization', `Bearer ${signTestDelegation('27115')}`)
+        .set('authorization', `Bearer ${token}`)
         .send(toponyme)
         .expect(201);
 
@@ -1081,6 +1222,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
 
       const toponyme: CreateToponymeDTO = {
@@ -1105,7 +1247,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/upload`)
         .attach('file', Buffer.from(csvContent), 'test.csv')
-        .set('authorization', `Bearer ${signTestDelegation('08053')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       const voies = await repositories.voies.find({ where: { balId } });
@@ -1122,7 +1264,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/upload`)
         .attach('file', Buffer.from(csvContent), 'test.csv')
-        .set('authorization', `Bearer ${signTestDelegation('08053')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       const toponymes = await repositories.toponymes.find({ where: { balId } });
@@ -1139,7 +1281,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/upload`)
         .attach('file', Buffer.from(csvContent), 'test.csv')
-        .set('authorization', `Bearer ${signTestDelegation('08053')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       const voies = await repositories.voies.find({ where: { balId } });
@@ -1156,7 +1298,7 @@ describe('BASE LOCAL MODULE', () => {
       await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/upload`)
         .attach('file', Buffer.from(csvContent), 'test.csv')
-        .set('authorization', `Bearer ${signTestDelegation('08053')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       const voies = await repositories.voies.find({ where: { balId } });
@@ -1170,6 +1312,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
       const voieId = await createVoie(balId, {
         nom: 'rue de la paix',
@@ -1211,6 +1354,7 @@ describe('BASE LOCAL MODULE', () => {
       const balId = await createBal({
         nom: 'foo',
         commune: '27115',
+        emails: ['me@domain.co'],
       });
       const voieId = await createVoie(balId, {
         nom: 'rue de la paix',

@@ -10,7 +10,9 @@ import { BaseLocale } from '@/shared/entities/base_locale.entity';
 
 import { ToponymeModule } from '@/modules/toponyme/toponyme.module';
 import { UpdateToponymeDTO } from '@/modules/toponyme/dto/update_toponyme.dto';
+import { MailerModule } from '@/shared/test/mailer.module.test';
 import {
+  token,
   updatedAt,
   createBal,
   createNumero,
@@ -23,7 +25,6 @@ import {
   initTypeormRepository,
   startPostgresContainer,
   stopPostgresContainer,
-  signTestDelegation,
 } from './typeorm.utils';
 
 describe('TOPONYME MODULE', () => {
@@ -41,7 +42,7 @@ describe('TOPONYME MODULE', () => {
     await startPostgresContainer();
     // INIT MODULE
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [getTypeORMModule(), ToponymeModule],
+      imports: [getTypeORMModule(), ToponymeModule, MailerModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
@@ -107,7 +108,7 @@ describe('TOPONYME MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/toponymes/${toponymeId}/numeros`)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       expect(response.body.length).toEqual(2);
@@ -137,7 +138,7 @@ describe('TOPONYME MODULE', () => {
       const response = await request(app.getHttpServer())
         .put(`/toponymes/${toponymeId}`)
         .send(changes)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       expect(response.body.id).toEqual(toponymeId);
@@ -170,7 +171,7 @@ describe('TOPONYME MODULE', () => {
       await request(app.getHttpServer())
         .put(`/toponymes/${toponymeId}`)
         .send(changes)
-        .set('authorization', `Bearer ${signTestDelegation('08053')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(400);
     });
 
@@ -220,7 +221,7 @@ describe('TOPONYME MODULE', () => {
 
       await request(app.getHttpServer())
         .put(`/toponymes/${toponymeId}/soft-delete`)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(204);
 
       const toponyme = await repositories.toponymes.findOne({
@@ -264,7 +265,7 @@ describe('TOPONYME MODULE', () => {
       });
       const response = await request(app.getHttpServer())
         .put(`/toponymes/${toponymeId}/restore`)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(200);
 
       expect(response.body.deletedAt).toBeNull();
@@ -297,7 +298,7 @@ describe('TOPONYME MODULE', () => {
       });
       await request(app.getHttpServer())
         .delete(`/toponymes/${toponymeId}`)
-        .set('authorization', `Bearer ${signTestDelegation('91400')}`)
+        .set('authorization', `Bearer ${token}`)
         .expect(204);
 
       const voie = await repositories.toponymes.findOneBy({ id: toponymeId });

@@ -12,6 +12,10 @@ import {
 } from '@nestjs/common';
 
 import { Response } from 'express';
+import * as csvWriter from 'csv-write-stream';
+import * as getStream from 'get-stream';
+import * as intoStream from 'into-stream';
+import * as pumpify from 'pumpify';
 import { BaseLocaleService } from '../base_locale/base_locale.service';
 import { SuperAdminGuard } from '@/lib/guards/admin.guard';
 import {
@@ -19,6 +23,7 @@ import {
   ApiBody,
   ApiOperation,
   ApiResponse,
+  ApiExcludeEndpoint,
   ApiTags,
   ApiParam,
 } from '@nestjs/swagger';
@@ -38,6 +43,32 @@ export class AdminController {
     private baseLocaleService: BaseLocaleService,
     private adminService: AdminService,
   ) {}
+
+  @ApiExcludeEndpoint()
+  @Get('/emails.csv')
+  @UseGuards(SuperAdminGuard)
+  async downloadEmailCsv(@Res() res: Response) {
+    const emails: string[][] =
+      await this.baseLocaleService.findDistinct('emails');
+    const flattenEmails = emails.reduce(
+      (acc, email) => [...acc, ...(email || [])],
+      [],
+    );
+    const uniqueEmails = [...new Set(flattenEmails)];
+
+    const csvFile = await getStream(
+      pumpify.obj(
+        intoStream.object(Array.from(uniqueEmails).map((email) => ({ email }))),
+        csvWriter(),
+      ),
+    );
+
+    res
+      .status(HttpStatus.OK)
+      .attachment('emails.csv')
+      .type('csv')
+      .send(csvFile);
+  }
 
   @Post('/fusion-communes')
   @ApiOperation({

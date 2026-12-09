@@ -18,8 +18,10 @@ import {
   Habilitation,
   StatusHabilitationEnum,
 } from '@/shared/modules/api_depot/api-depot.types';
+import { MailerModule } from '@/shared/test/mailer.module.test';
 import { Repository } from 'typeorm';
 import {
+  token,
   createBal,
   deleteRepositories,
   getTypeORMModule,
@@ -27,7 +29,6 @@ import {
   initTypeormRepository,
   startPostgresContainer,
   stopPostgresContainer,
-  signTestDelegation,
 } from './typeorm.utils';
 
 describe('HABILITATION MODULE', () => {
@@ -47,7 +48,7 @@ describe('HABILITATION MODULE', () => {
     await startPostgresContainer();
     // INIT MODULE
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [getTypeORMModule(), HabilitationModule],
+      imports: [getTypeORMModule(), HabilitationModule, MailerModule],
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe());
@@ -75,6 +76,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.PUBLISHED,
         habilitationId,
       });
@@ -91,7 +93,7 @@ describe('HABILITATION MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/habilitation`)
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
       expect(JSON.stringify(response.body)).toEqual(
@@ -105,6 +107,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.PUBLISHED,
         habilitationId,
       });
@@ -130,6 +133,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.PUBLISHED,
         habilitationId,
       });
@@ -143,7 +147,7 @@ describe('HABILITATION MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/habilitation`)
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .expect(502);
 
       const responseExpected = {
@@ -162,6 +166,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.DRAFT,
       });
 
@@ -177,7 +182,7 @@ describe('HABILITATION MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/habilitation`)
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .expect(201);
 
       expect(JSON.stringify(response.body)).toEqual(
@@ -194,6 +199,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.DRAFT,
         habilitationId,
       });
@@ -211,7 +217,7 @@ describe('HABILITATION MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/habilitation`)
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .expect(412);
 
       expect(response.body).toEqual({
@@ -228,6 +234,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.DRAFT,
         habilitationId,
       });
@@ -255,7 +262,7 @@ describe('HABILITATION MODULE', () => {
       await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/habilitation/email/send-pin-code`)
         .send({ email: 'mairie@test.fr' })
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .expect(200);
     });
 
@@ -265,6 +272,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.DRAFT,
         habilitationId,
       });
@@ -283,7 +291,7 @@ describe('HABILITATION MODULE', () => {
       const response = await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/habilitation/email/send-pin-code`)
         .send({ email: 'mairie@test.fr' })
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .expect(412);
 
       expect(response.body).toEqual({
@@ -300,6 +308,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.DRAFT,
         habilitationId,
       });
@@ -323,7 +332,7 @@ describe('HABILITATION MODULE', () => {
 
       await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/habilitation/email/validate-pin-code`)
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .send({ code: '123456' })
         .expect(200);
     });
@@ -334,6 +343,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.DRAFT,
         habilitationId,
       });
@@ -362,7 +372,7 @@ describe('HABILITATION MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/habilitation/email/validate-pin-code`)
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .send({ code: '123456' })
         .expect(502);
 
@@ -378,6 +388,7 @@ describe('HABILITATION MODULE', () => {
       const balId = await createBal({
         nom: 'BAL de test',
         commune,
+        emails: ['test@test.fr'],
         status: StatusBaseLocalEnum.DRAFT,
         habilitationId,
       });
@@ -395,7 +406,7 @@ describe('HABILITATION MODULE', () => {
 
       const response = await request(app.getHttpServer())
         .post(`/bases-locales/${balId}/habilitation/email/validate-pin-code`)
-        .set('Authorization', `Bearer ${signTestDelegation(commune)}`)
+        .set('Authorization', `Bearer ${token}`)
         .send({ code: '123456' })
         .expect(412);
 

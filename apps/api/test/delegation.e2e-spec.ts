@@ -15,11 +15,11 @@ import {
   createVoie,
   deleteRepositories,
   getTypeORMModule,
-  getTypeormRepository,
   initTypeormRepository,
   signTestDelegation,
   startPostgresContainer,
   stopPostgresContainer,
+  token,
 } from './typeorm.utils';
 
 const ADMIN_TOKEN = 'admin-token-test';
@@ -261,33 +261,28 @@ describe('DELEGATION (JWT mes-donnees-geo)', () => {
     });
   });
 
-  describe('Removed token routes', () => {
-    it.each([
-      ['post', '/bases-locales/create-demo'],
-      ['put', '/bases-locales/:id/transform-to-draft'],
-      ['post', '/bases-locales/recovery'],
-      ['post', '/bases-locales/recovery/commune'],
-      ['get', '/bases-locales/:id/some-token/recovery'],
-      ['post', '/bases-locales/:id/token/renew'],
-    ])('%s %s returns 404', async (method, path) => {
+  // Le token de BAL (mes-adresses) reste accepté à côté du JWT de délégation
+  describe('BAL token (mes-adresses)', () => {
+    it('OK with the token of the BAL', async () => {
       const balId = await createBal({ nom: 'bal', commune: COMMUNE });
       await request(app.getHttpServer())
-        [method](path.replace(':id', balId))
-        .set('authorization', `Bearer ${ADMIN_TOKEN}`)
-        .expect(404);
+        .put(`/bases-locales/${balId}`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ nom: 'BAL modifiée' })
+        .expect(200);
     });
 
-    it('token and emails are not exposed', async () => {
-      const balId = await createBal({ nom: 'bal', commune: COMMUNE });
-      const response = await request(app.getHttpServer())
-        .get(`/bases-locales/${balId}`)
-        .set('authorization', `Bearer ${signTestDelegation(COMMUNE)}`)
-        .expect(200);
-      expect(response.body).not.toHaveProperty('token');
-      expect(response.body).not.toHaveProperty('emails');
-      expect(
-        await getTypeormRepository().bals.findOneBy({ id: balId }),
-      ).not.toHaveProperty('token');
+    it('403 with the token of another BAL', async () => {
+      const balId = await createBal({
+        nom: 'bal',
+        commune: COMMUNE,
+        token: 'another-token',
+      });
+      await request(app.getHttpServer())
+        .put(`/bases-locales/${balId}`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ nom: 'BAL modifiée' })
+        .expect(403);
     });
   });
 });

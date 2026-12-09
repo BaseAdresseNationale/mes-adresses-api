@@ -105,11 +105,13 @@ export class AdminService {
   public async fusionCommunes({
     codeCommune,
     nom,
+    emails,
     communes,
   }: FusionCommunesDTO): Promise<BaseLocale> {
     const newbaseLocale: BaseLocale = await this.baseLocaleService.createOne({
       commune: codeCommune,
       nom,
+      emails,
     });
     for (const { codeCommune, balId } of communes) {
       if (balId) {

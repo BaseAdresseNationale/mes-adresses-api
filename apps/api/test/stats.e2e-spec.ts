@@ -6,6 +6,7 @@ import { StatusBaseLocalEnum } from '@/shared/entities/base_locale.entity';
 
 import { StatsModule } from '@/modules/stats/stats.module';
 import { CodeCommuneDTO } from '@/modules/stats/dto/code_commune.dto';
+import { MailerModule } from '@/shared/test/mailer.module.test';
 import {
   createBal,
   deleteRepositories,
@@ -23,7 +24,7 @@ describe('STATS MODULE', () => {
     await startPostgresContainer();
     // INIT MODULE
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [getTypeORMModule(), StatsModule],
+      imports: [getTypeORMModule(), StatsModule, MailerModule],
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe());

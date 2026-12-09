@@ -1,5 +1,5 @@
 import { BaseLocale } from '@/shared/entities/base_locale.entity';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
 
 export class ExtendedBaseLocaleDTO extends BaseLocale {
   @ApiProperty()
@@ -15,7 +15,10 @@ export class ExtendedBaseLocaleDTO extends BaseLocale {
   isHabilitationValid?: boolean;
 }
 
-export class BaseLocaleWithHabilitationDTO extends ExtendedBaseLocaleDTO {
+export class BaseLocaleWithHabilitationDTO extends OmitType(
+  ExtendedBaseLocaleDTO,
+  ['token', 'emails'],
+) {
   @ApiProperty()
   isHabilitationValid?: boolean;
 }

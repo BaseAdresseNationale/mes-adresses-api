@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   ValidateNested,
+  IsEmail,
 } from 'class-validator';
 
 export class CommuneBalDTO {
@@ -28,6 +29,11 @@ export class FusionCommunesDTO {
   @ApiProperty({ required: true, nullable: false })
   @IsString()
   nom: string;
+
+  @ApiProperty({ required: true, nullable: false })
+  @ArrayNotEmpty()
+  @IsEmail({}, { each: true })
+  emails: string[];
 
   @ApiProperty({
     type: () => CommuneBalDTO,

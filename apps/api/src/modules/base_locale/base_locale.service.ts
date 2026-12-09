@@ -4,17 +4,24 @@ import {
   Injectable,
   Inject,
   forwardRef,
+  Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  ArrayContains,
   FindOptionsSelect,
   FindOptionsWhere,
   In,
   IsNull,
   Not,
   Repository,
+  UpdateResult,
 } from 'typeorm';
-import { uniq, groupBy } from 'lodash';
+import { uniq, difference, groupBy } from 'lodash';
+import { format } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { MailerService } from '@nestjs-modules/mailer';
+import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Job, Queue, QueueEvents } from 'bullmq';
 import { PriorityEnum } from '@/shared/types/task.type';
@@ -28,7 +35,13 @@ import {
 } from '@/shared/entities/base_locale.entity';
 import { Habilitation } from '@/shared/modules/api_depot/api-depot.types';
 import { BanPlateformService } from '@/shared/modules/ban_plateform/ban_plateform.service';
+import {
+  getApiRecoveryUrl,
+  getApiUrl,
+  getEditorUrl,
+} from '@/shared/utils/mailer.utils';
 
+import { generateToken } from '@/lib/utils/token.utils';
 import { FromCsvType, extractFromCsv } from '@/lib/utils/csv.utils';
 import { ToponymeService } from '@/modules/toponyme/toponyme.service';
 import { VoieService } from '@/modules/voie/voie.service';
@@ -37,15 +50,21 @@ import { CacheService } from '@/shared/modules/cache/cache.service';
 import { CreateBaseLocaleDTO } from '@/modules/base_locale/dto/create_base_locale.dto';
 import { ExtendedBaseLocaleDTO } from './dto/extended_base_locale.dto';
 import { UpdateBaseLocaleDTO } from './dto/update_base_locale.dto';
+import { CreateDemoBaseLocaleDTO } from './dto/create_demo_base_locale.dto';
+import { getCommuneActuelle } from '@/shared/utils/cog.utils';
 import {
   FromCsvSourceType,
   PopulateService,
 } from './sub_modules/populate/populate.service';
+import { UpdateBaseLocaleDemoDTO } from './dto/update_base_locale_demo.dto';
 import { ImportFileBaseLocaleDTO } from './dto/import_file_base_locale.dto';
+import { RecoverBaseLocaleDTO } from './dto/recover_base_locale.dto';
 import { AllDeletedInBalDTO } from './dto/all_deleted_in_bal.dto';
 import { createGeoJSONFeature } from '@/shared/utils/geojson.utils';
 import { TaskTitle } from '@/shared/types/task.type';
 import { QUEUE_NAME } from '@/shared/params/queue_name.const';
+import { getEmailsMairie } from '@/lib/utils/annuaire-service-public';
+import { RecoverCommuneDTO } from './dto/recover_commune.dto';
 import { ExportCsvService } from '@/shared/modules/export_csv/export_csv.service';
 import { BalTree, formatterBAL } from '@ban-team/formatter-bal';
 import { Numero } from '@/shared/entities/numero.entity';
@@ -58,6 +77,7 @@ export class BaseLocaleService {
     @InjectQueue(QUEUE_NAME) private taskQueue: Queue,
     @InjectRepository(BaseLocale)
     private basesLocalesRepository: Repository<BaseLocale>,
+    private readonly mailerService: MailerService,
     @Inject(forwardRef(() => VoieService))
     private voieService: VoieService,
     @Inject(forwardRef(() => ToponymeService))
@@ -69,7 +89,9 @@ export class BaseLocaleService {
     @Inject(forwardRef(() => BanPlateformService))
     private banPlateformService: BanPlateformService,
     private exportCsvService: ExportCsvService,
+    private configService: ConfigService,
     private cacheService: CacheService,
+    private readonly logger: Logger,
   ) {}
 
   public async findOneOrFail(balId: string): Promise<BaseLocale> {
@@ -106,6 +128,7 @@ export class BaseLocaleService {
 
   public async searchMany(
     where: FindOptionsWhere<BaseLocale>,
+    email?: string,
     limit?: number,
     offset?: number,
   ): Promise<BaseLocale[]> {
@@ -117,6 +140,9 @@ export class BaseLocaleService {
       .offset(offset)
       .orderBy('created_at', 'ASC');
 
+    if (email) {
+      query.andWhere('lower(emails::text)::text[] @> ARRAY[:email]', { email });
+    }
     return query.getMany();
   }
 
@@ -140,7 +166,9 @@ export class BaseLocaleService {
     const entityToSave: BaseLocale = this.basesLocalesRepository.create({
       banId,
       nom: createInput.nom,
+      emails: createInput.emails,
       commune: createInput.commune,
+      token: generateToken(20),
       status: StatusBaseLocalEnum.DRAFT,
       settings: {
         languageGoalIgnored: false,
@@ -151,8 +179,52 @@ export class BaseLocaleService {
     // On insert l'object dans postgres
     const newBaseLocale: BaseLocale =
       await this.basesLocalesRepository.save(entityToSave);
+    // On envoie un mail de création de Bal
+    const editorUrl = getEditorUrl(newBaseLocale);
+    const apiUrl = getApiUrl();
+    await this.mailerService.sendMail({
+      to: newBaseLocale.emails,
+      subject: 'Création d’une nouvelle Base Adresse Locale',
+      template: 'bal-creation-notification',
+      bcc: this.configService.get('SMTP_BCC'),
+      context: {
+        baseLocale: newBaseLocale,
+        editorUrl,
+        apiUrl,
+      },
+    });
     // On retourne la Bal créé
     return newBaseLocale;
+  }
+
+  public async createDemo({
+    commune,
+    populate,
+  }: CreateDemoBaseLocaleDTO): Promise<BaseLocale> {
+    // Insere la nouvelle Bal de demo
+    const banId: string =
+      await this.banPlateformService.getIdBanCommune(commune);
+    // On créer l'object bal
+    const entityToSave = this.basesLocalesRepository.create({
+      banId,
+      token: generateToken(20),
+      commune,
+      nom: `Adresses de ${getCommuneActuelle(commune)?.nom} [démo]`,
+      status: StatusBaseLocalEnum.DEMO,
+      settings: {
+        languageGoalIgnored: false,
+        toponymeGoalIgnored: false,
+      },
+    });
+    // On insert l'object dans postgres
+    const newDemoBaseLocale: BaseLocale =
+      await this.basesLocalesRepository.save(entityToSave);
+    // Si besoin on populate la Bal
+    if (populate) {
+      await this.extractAndPopulate(newDemoBaseLocale);
+    }
+    // On retourne la Bal de demo créé
+    return newDemoBaseLocale;
   }
 
   async extractAndPopulate(baseLocale: BaseLocale): Promise<BaseLocale> {
@@ -231,7 +303,14 @@ export class BaseLocaleService {
     baseLocale: BaseLocale,
     update: UpdateBaseLocaleDTO,
   ): Promise<BaseLocale> {
-    await this.basesLocalesRepository
+    // On lance une erreur si la Bal est demo
+    if (baseLocale.status === StatusBaseLocalEnum.DEMO) {
+      throw new HttpException(
+        'Une Base Adresse Locale de démonstration ne peut pas être modifiée. Elle doit d’abord être transformée en brouillon.',
+        HttpStatus.PRECONDITION_FAILED,
+      );
+    }
+    const { affected }: UpdateResult = await this.basesLocalesRepository
       .createQueryBuilder('bases_locales')
       .update(BaseLocale)
       .set({
@@ -243,11 +322,93 @@ export class BaseLocaleService {
       })
       .execute();
 
+    // On récupère la Bal mis a jour
+    const updatedBaseLocale: BaseLocale =
+      await this.basesLocalesRepository.findOneBy({ id: baseLocale.id });
+    // Si les mails de la Bal ont été modifié
+    if (affected > 0 && update.emails) {
+      // On envoie un mail au nouveau mails
+      const newCollaborators = difference(update.emails, baseLocale.emails);
+      const editorUrl = getEditorUrl(baseLocale);
+      const apiUrl = getApiUrl();
+      if (newCollaborators?.length > 0) {
+        await this.mailerService.sendMail({
+          to: newCollaborators,
+          subject: 'Invitation à l’administration d’une Base Adresse Locale',
+          template: 'new-admin-notification',
+          bcc: this.configService.get('SMTP_BCC'),
+          context: {
+            baseLocale,
+            editorUrl,
+            apiUrl,
+          },
+        });
+      }
+    }
     // On retourne la Bal mis a jour
-    return this.basesLocalesRepository.findOneBy({ id: baseLocale.id });
+    return updatedBaseLocale;
+  }
+
+  async updateStatusToDraft(
+    baseLocale: BaseLocale,
+    { nom, email }: UpdateBaseLocaleDemoDTO,
+  ): Promise<BaseLocale> {
+    // On lance une erreur si la Bal est demo
+    if (baseLocale.status !== StatusBaseLocalEnum.DEMO) {
+      throw new HttpException(
+        'La Base Adresse Locale n’est pas une Base Adresse Locale de démonstration.',
+        HttpStatus.PRECONDITION_FAILED,
+      );
+    }
+    // On met a jour la Bal
+    const { affected }: UpdateResult = await this.basesLocalesRepository.update(
+      { id: baseLocale.id },
+      {
+        nom,
+        emails: [email],
+        status: StatusBaseLocalEnum.DRAFT,
+      },
+    );
+    // On récupère la Bal mofifié
+    const updatedBaseLocale: BaseLocale =
+      await this.basesLocalesRepository.findOneBy({ id: baseLocale.id });
+    // On envoie un mail si la Bal a été modifié
+    if (affected > 0) {
+      const editorUrl = getEditorUrl(updatedBaseLocale);
+      const apiUrl = getApiUrl();
+      await this.mailerService.sendMail({
+        to: updatedBaseLocale.emails,
+        subject: 'Création d’une nouvelle Base Adresse Locale',
+        template: 'bal-creation-notification',
+        bcc: this.configService.get('SMTP_BCC'),
+        context: {
+          baseLocale: updatedBaseLocale,
+          editorUrl,
+          apiUrl,
+        },
+      });
+    }
+    // On retourne la Bal modifié
+    return updatedBaseLocale;
   }
 
   async deleteOne(baseLocale: BaseLocale) {
+    if (baseLocale.status === StatusBaseLocalEnum.DEMO) {
+      // Si la Bal est en demo on la supprime
+      await this.delete(baseLocale);
+    } else {
+      // Si la Bal n'est pas en demo on l'archive
+      await this.softDelete(baseLocale);
+    }
+  }
+
+  async delete(baseLocale: BaseLocale) {
+    // On supprime la Bal
+    // Par CASCADE cela va supprimer les voies, toponymes et numeros dans postgres
+    await this.basesLocalesRepository.delete({ id: baseLocale.id });
+  }
+
+  async softDelete(baseLocale: BaseLocale) {
     // On archive la Bal
     await this.basesLocalesRepository.softDelete({ id: baseLocale.id });
   }
@@ -364,6 +525,173 @@ export class BaseLocaleService {
       { id: baseLocale.id },
       { habilitationId: habilitation.id },
     );
+  }
+
+  async recoverAccess({ id, email }: RecoverBaseLocaleDTO) {
+    // On créer le where de la requète
+    const where: FindOptionsWhere<BaseLocale> = {
+      emails: ArrayContains([email]),
+      ...(id && { id }),
+    };
+    // On lance la requète
+    const basesLocales = await this.basesLocalesRepository.find({
+      where,
+      withDeleted: true,
+    });
+    if (basesLocales.length > 0) {
+      // Si il a des Bal qui correspondent, on envoie un mail pour retouver l'accès a ses Bal
+      const STATUS = {
+        [StatusBaseLocalEnum.DRAFT]: 'Brouillon',
+        [StatusBaseLocalEnum.PUBLISHED]: 'Publiée',
+        [StatusBaseLocalEnum.REPLACED]: 'Remplacée',
+      };
+
+      const apiUrl = getApiUrl();
+      const recoveryBals = basesLocales
+        .filter(({ deletedAt }) => !deletedAt)
+        .map((baseLocale) => ({
+          ...baseLocale,
+          recoveryUrl: getEditorUrl(baseLocale),
+          statusFr: STATUS[baseLocale.status],
+          createdAt: format(baseLocale.createdAt, 'P', { locale: fr }),
+        }));
+
+      const deletedBals = basesLocales
+        .filter(({ deletedAt }) => deletedAt)
+        .map((baseLocale) => ({
+          ...baseLocale,
+          statusFr: 'Supprimée',
+          deletedRecoveryUrl: getApiRecoveryUrl(baseLocale),
+          deletedAt: baseLocale.deletedAt
+            ? format(baseLocale.deletedAt, 'P', { locale: fr })
+            : null,
+        }));
+
+      await this.mailerService.sendMail({
+        to: email,
+        subject: 'Demande de récupération de vos Bases Adresses Locales',
+        template: 'recovery-notification',
+        bcc: this.configService.get('SMTP_BCC'),
+        context: {
+          recoveryBals,
+          deletedBals,
+          apiUrl,
+        },
+      });
+    } else {
+      // Si aucune Bal ne correspond, on lance un erreur
+      throw new HttpException(
+        'Aucune base locale ne correspond à ces critères',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+  }
+
+  async recoverAccessByCommune({ codeCommune }: RecoverCommuneDTO) {
+    if (!codeCommune) {
+      throw new HttpException(
+        'Le code commune est requis',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const where: FindOptionsWhere<BaseLocale> = {
+      status: StatusBaseLocalEnum.PUBLISHED,
+      deletedAt: IsNull(),
+      commune: codeCommune,
+    };
+    const baseLocale = await this.basesLocalesRepository.findOneBy(where);
+
+    if (!baseLocale) {
+      throw new HttpException(
+        'Aucune base locale ne correspond à ces critères',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    const emails = await getEmailsMairie(codeCommune);
+    if (!emails || emails.length === 0) {
+      throw new HttpException(
+        'Aucune adresse email trouvée pour la commune',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    try {
+      const apiUrl = getApiUrl();
+      const recoveryUrl = getEditorUrl(baseLocale);
+
+      await this.mailerService.sendMail({
+        to: emails,
+        subject: `Demande de récupération de la Bases Adresses Locales de ${baseLocale.communeNom}`,
+        template: 'recovery-commune-notification',
+        bcc: this.configService.get('SMTP_BCC'),
+        context: {
+          apiUrl,
+          recoveryUrl,
+          communeNom: baseLocale.communeNom,
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        "Une erreur est survenue lors de l'envoi de l'email",
+        error,
+        BaseLocaleService.name,
+      );
+      throw new HttpException(
+        "Une erreur est survenue lors de l'envoi de l'email",
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  async restore(baseLocale: BaseLocale) {
+    // On restore la Bal
+    await this.basesLocalesRepository.restore({
+      id: baseLocale.id,
+    });
+  }
+
+  async renewToken(baseLocale: BaseLocale) {
+    // On génère un token
+    const token = generateToken(20);
+    // On update le token de la Bal dans postgres
+    const { affected }: UpdateResult = await this.basesLocalesRepository.update(
+      { id: baseLocale.id },
+      { token },
+    );
+    // On récupère la Bal modifié
+    const updatedBaseLocale: BaseLocale =
+      await this.basesLocalesRepository.findOneBy({
+        id: baseLocale.id,
+      });
+    // Si la Bal a été modifié on envoie un mail avec le nouveau token
+    if (affected > 0) {
+      const editorUrl = getEditorUrl(updatedBaseLocale);
+      const apiUrl = getApiUrl();
+      await this.mailerService.sendMail({
+        to: updatedBaseLocale.emails,
+        subject: 'Renouvellement de jeton de Base Adresse Locale',
+        template: 'bal-renewal-notification',
+        bcc: this.configService.get('SMTP_BCC'),
+        context: {
+          baseLocale: updatedBaseLocale,
+          editorUrl,
+          apiUrl,
+        },
+      });
+    }
+    // On retourne la Bal mis a jour
+    return updatedBaseLocale;
+  }
+
+  async findDistinct(field: string): Promise<string[][]> {
+    const distinctValues = await this.basesLocalesRepository
+      .createQueryBuilder()
+      .select(`DISTINCT ${field}`)
+      .getRawMany();
+
+    return distinctValues.map((value) => value[field]);
   }
 
   async getGeoJSONFilairesDeVoie(

@@ -15,6 +15,7 @@ export enum ImportTypeEnum {
 export enum StatusBaseLocalEnum {
   DRAFT = 'draft',
   PUBLISHED = 'published',
+  DEMO = 'demo',
   REPLACED = 'replaced',
 }
 
@@ -80,6 +81,14 @@ export class BaseLocale extends GlobalEntity {
   @ApiProperty()
   @Column('varchar', { nullable: false, length: 5 })
   commune: string;
+
+  @ApiProperty()
+  @Column('text', { nullable: true, array: true })
+  emails: string[];
+
+  @ApiProperty()
+  @Column('varchar', { nullable: false, length: 20 })
+  token: string;
 
   @ApiProperty({ enum: StatusBaseLocalEnum })
   @Column('enum', { enum: StatusBaseLocalEnum, nullable: false })

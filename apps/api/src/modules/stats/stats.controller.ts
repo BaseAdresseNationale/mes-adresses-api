@@ -45,7 +45,7 @@ export class StatsController {
     @Body() codeCommeDto: CodeCommuneDTO,
     @Res() res: Response,
   ) {
-    const result: BaseLocale[] =
+    const result: Omit<BaseLocale, 'token' | 'emails'>[] =
       await this.statsService.findBalInCodeCommuneWithFields(
         typeof fields === 'string' ? [fields] : fields,
         codeCommeDto.codeCommunes,

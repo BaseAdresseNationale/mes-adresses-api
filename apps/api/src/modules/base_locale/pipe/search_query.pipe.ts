@@ -13,12 +13,14 @@ import {
 } from '@/shared/entities/base_locale.entity';
 import { isCommune } from '@/shared/utils/cog.utils';
 
+import { checkValidEmail } from '@/modules/base_locale/utils/base_locale.utils';
 import { SearchBaseLocalQuery } from '../dto/search_base_locale.query';
 
 export type SearchQueryTransformed = {
   offset: number;
   limit: number;
   filters: FindOptionsWhere<BaseLocale>;
+  email?: string;
 };
 
 @Injectable()
@@ -81,10 +83,22 @@ export class SearchQueryPipe implements PipeTransform {
       }
     }
 
+    if (query.email) {
+      if (typeof query.email === 'string' && checkValidEmail(query.email)) {
+        res.email = query.email.toLowerCase();
+      } else {
+        throw new HttpException(
+          'La valeur du champ "email" est invalide',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    }
+
     if (query.status) {
       if (
         typeof query.status === 'string' &&
         [
+          StatusBaseLocalEnum.DEMO,
           StatusBaseLocalEnum.DRAFT,
           StatusBaseLocalEnum.PUBLISHED,
           StatusBaseLocalEnum.REPLACED,

@@ -9,6 +9,7 @@ import { Toponyme } from '@/shared/entities/toponyme.entity';
 import { BaseLocale } from '@/shared/entities/base_locale.entity';
 
 import { BaseLocaleModule } from '@/modules/base_locale/base_locale.module';
+import { MailerModule } from '@/shared/test/mailer.module.test';
 import {
   createBal,
   createNumero,
@@ -21,6 +22,7 @@ import {
   initTypeormRepository,
   startPostgresContainer,
   stopPostgresContainer,
+  token,
 } from './typeorm.utils';
 
 describe('EXPORT CSV - codeVoie', () => {
@@ -35,7 +37,7 @@ describe('EXPORT CSV - codeVoie', () => {
   beforeAll(async () => {
     await startPostgresContainer();
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [getTypeORMModule(), BaseLocaleModule],
+      imports: [getTypeORMModule(), BaseLocaleModule, MailerModule],
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe());
@@ -78,6 +80,7 @@ describe('EXPORT CSV - codeVoie', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/csv`)
+        .set('token', token)
         .expect(200);
 
       expect(response.headers['content-type']).toEqual(
@@ -106,6 +109,7 @@ describe('EXPORT CSV - codeVoie', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/csv`)
+        .set('token', token)
         .expect(200);
 
       // Verify cle_interop contains the default codeVoie 'xxxx'
@@ -129,6 +133,7 @@ describe('EXPORT CSV - codeVoie', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/csv`)
+        .set('token', token)
         .expect(200);
 
       // Verify cle_interop for toponyme (99999) contains the custom codeVoie 'topo'
@@ -148,6 +153,7 @@ describe('EXPORT CSV - codeVoie', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/csv`)
+        .set('token', token)
         .expect(200);
 
       // Verify cle_interop for toponyme (99999) contains the default codeVoie 'xxxx'
@@ -185,6 +191,7 @@ describe('EXPORT CSV - codeVoie', () => {
 
       const response = await request(app.getHttpServer())
         .get(`/bases-locales/${balId}/csv`)
+        .set('token', token)
         .expect(200);
 
       // Verify each entity uses its own codeVoie

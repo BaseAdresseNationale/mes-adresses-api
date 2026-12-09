@@ -24,6 +24,7 @@ import {
   StatusHabilitationEnum,
 } from '@/shared/modules/api_depot/api-depot.types';
 
+// import { MailerModule } from '@/shared/test/mailer.module.test';
 import { Repository } from 'typeorm';
 import { PublicationModule } from '@/shared/modules/publication/publication.module';
 import { PublicationService } from '@/shared/modules/publication/publication.service';
@@ -90,6 +91,7 @@ describe('PUBLICATION MODULE', () => {
         commune,
         habilitationId: habilitationId,
         status: StatusBaseLocalEnum.DRAFT,
+        emails: ['test@test.fr'],
       });
       const { banId: communeUuid } = await repositories.bals.findOneBy({
         id: balId,
@@ -209,6 +211,7 @@ describe('PUBLICATION MODULE', () => {
         commune,
         habilitationId,
         status: StatusBaseLocalEnum.PUBLISHED,
+        emails: ['test@test.fr'],
         sync: {
           status: StatusSyncEnum.OUTDATED,
           lastUploadedRevisionId: revisionId,
@@ -325,6 +328,7 @@ describe('PUBLICATION MODULE', () => {
         habilitationId,
         banId: '52c4de09-6b82-45eb-8ed7-b212607282f7',
         status: StatusBaseLocalEnum.PUBLISHED,
+        emails: ['test@test.fr'],
         sync: {
           status: StatusSyncEnum.OUTDATED,
           lastUploadedRevisionId: revisionId,
@@ -373,12 +377,29 @@ describe('PUBLICATION MODULE', () => {
       expect(res.sync.currentUpdated).toBeDefined();
     });
 
+    it('Publish 412 status DEMO', async () => {
+      const commune = '91534';
+      const habilitationId = new ObjectId().toHexString();
+      const balId = await createBal({
+        nom: 'bal',
+        commune,
+        habilitationId,
+        status: StatusBaseLocalEnum.DEMO,
+        emails: ['test@test.fr'],
+      });
+
+      await expect(
+        publicationService.exec(balId, { force: true }),
+      ).rejects.toThrow(HttpException);
+    });
+
     it('Publish 412 no habilitation', async () => {
       const commune = '91534';
       const balId = await createBal({
         nom: 'bal',
         commune,
         status: StatusBaseLocalEnum.DRAFT,
+        emails: ['test@test.fr'],
       });
 
       await expect(
@@ -394,6 +415,7 @@ describe('PUBLICATION MODULE', () => {
         commune,
         habilitationId,
         status: StatusBaseLocalEnum.DRAFT,
+        emails: ['test@test.fr'],
       });
 
       // MOCK AXIOS
@@ -420,6 +442,7 @@ describe('PUBLICATION MODULE', () => {
         commune,
         habilitationId,
         status: StatusBaseLocalEnum.DRAFT,
+        emails: ['test@test.fr'],
       });
 
       // MOCK AXIOS
