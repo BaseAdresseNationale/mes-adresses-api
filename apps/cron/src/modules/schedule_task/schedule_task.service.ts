@@ -44,6 +44,15 @@ export class ScheduleTaskService {
     );
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_2AM)
+  async removeSoftDeletedBALsOlderThanOneYear() {
+    await this.taskQueue.add(
+      TaskTitle.REMOVE_SOFT_DELETE_BAL,
+      {},
+      { priority: PriorityEnum.LOW },
+    );
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async uploadTraces() {
     await this.taskQueue.add(

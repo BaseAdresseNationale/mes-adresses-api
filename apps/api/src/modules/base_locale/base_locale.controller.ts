@@ -6,6 +6,7 @@ import {
   HttpException,
   HttpStatus,
   Inject,
+  ParseBoolPipe,
   ParseFilePipeBuilder,
   Post,
   Put,
@@ -61,12 +62,13 @@ import {
 } from './pipe/search_query.pipe';
 import { ImportFileBaseLocaleDTO } from './dto/import_file_base_locale.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { AllDeletedInBalDTO } from './dto/all_deleted_in_bal.dto';
 import { BatchNumeroResponseDTO } from '../numeros/dto/batch_numero_response.dto';
 import { SearchNumeroDTO } from '../numeros/dto/search_numero.dto';
 import { FindNumerosQueryDTO } from '../numeros/dto/find_numeros_query.dto';
 import { Numero } from '@/shared/entities/numero.entity';
 import { filterComments } from '@/shared/utils/filter.utils';
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import { FindManyBaseLocalDTO } from './dto/find_many_base_locale.dto';
 import { HabilitationService } from './sub_modules/habilitation/habilitation.service';
 import { DraftBalGuard } from '@/lib/guards/draft_bal.guard';
@@ -159,6 +161,7 @@ export class BaseLocaleController {
   ) {
     const basesLocales = await this.baseLocaleService.findMany({
       id: In(ids),
+      deletedAt: IsNull(),
     });
 
     const extendedBasesLocales = await Promise.all(
@@ -187,13 +190,24 @@ export class BaseLocaleController {
     summary: 'Find Base_Locale by id',
     operationId: 'findBaseLocale',
   })
+  @ApiQuery({ name: 'isExist', required: false, type: Boolean })
   @ApiParam({ name: 'baseLocaleId', required: true, type: String })
   @ApiResponse({
     status: HttpStatus.OK,
     type: ExtendedBaseLocaleDTO,
   })
   @ApiBearerAuth('admin-token')
-  async findOneBaseLocale(@Req() req: CustomRequest, @Res() res: Response) {
+  async findOneBaseLocale(
+    @Req() req: CustomRequest,
+    @Query('isExist', new ParseBoolPipe({ optional: true })) isExist: boolean,
+    @Res() res: Response,
+  ) {
+    if (isExist && req.baseLocale.deletedAt) {
+      throw new HttpException(
+        `BaseLocale ${req.baseLocale.id} est supprimé`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
     const baseLocale = await this.baseLocaleService.extendWithNumeros(
       req.baseLocale,
     );
@@ -408,6 +422,23 @@ export class BaseLocaleController {
     res.status(HttpStatus.OK).json(true);
   }
 
+  @Get(':baseLocaleId/all/deleted')
+  @ApiOperation({
+    summary: 'Find all model deleted in Bal',
+    operationId: 'findAllDeleted',
+  })
+  @ApiParam({ name: 'baseLocaleId', required: true, type: String })
+  @ApiResponse({
+    type: AllDeletedInBalDTO,
+    status: HttpStatus.OK,
+  })
+  @ApiBearerAuth('admin-token')
+  async findAllDeletedByBal(@Req() req: CustomRequest, @Res() res: Response) {
+    const allDeleted: AllDeletedInBalDTO =
+      await this.baseLocaleService.findAllDeletedByBal(req.baseLocale);
+    res.status(HttpStatus.OK).json(allDeleted);
+  }
+
   @Get(':baseLocaleId/numeros')
   @ApiOperation({
     summary: 'Find all numeros in Bal',
@@ -477,6 +508,29 @@ export class BaseLocaleController {
       updateBatchNumeroDto,
     );
     res.status(HttpStatus.OK).json(result);
+  }
+
+  @Put(':baseLocaleId/numeros/batch/soft-delete')
+  @ApiOperation({
+    summary: 'Multi soft delete numeros',
+    operationId: 'softDeleteNumeros',
+  })
+  @ApiParam({ name: 'baseLocaleId', required: true, type: String })
+  @ApiBody({ type: DeleteBatchNumeroDTO, required: true })
+  @ApiResponse({ status: HttpStatus.OK, type: BatchNumeroResponseDTO })
+  @ApiBearerAuth('admin-token')
+  @UseGuards(AdminGuard)
+  @UseGuards(DraftBalGuard)
+  async softDeleteNumeros(
+    @Req() req: CustomRequest,
+    @Body() deleteBatchNumeroDto: DeleteBatchNumeroDTO,
+    @Res() res: Response,
+  ) {
+    await this.numeroService.softDeleteBatch(
+      req.baseLocale,
+      deleteBatchNumeroDto,
+    );
+    res.sendStatus(HttpStatus.NO_CONTENT);
   }
 
   @Delete(':baseLocaleId/numeros/batch')
