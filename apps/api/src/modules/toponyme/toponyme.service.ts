@@ -164,6 +164,7 @@ export class ToponymeService {
     const entityToSave: Toponyme = await this.toponymesRepository.create({
       ...toponyme,
       ...updateToponymeDto,
+      updatedAt: new Date(),
     });
     const toponymeUpdated: Toponyme =
       await this.toponymesRepository.save(entityToSave);
