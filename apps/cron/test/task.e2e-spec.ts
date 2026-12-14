@@ -276,6 +276,8 @@ describe('TASK MODULE', () => {
       status: StatusBaseLocalEnum.PUBLISHED,
     });
 
+    revision.context = { extras: { balId: balId1 } };
+
     const balId2 = await createBal({
       nom: 'bal',
       commune,
@@ -302,6 +304,60 @@ describe('TASK MODULE', () => {
 
     expect(bal2After.status).toEqual(StatusBaseLocalEnum.REPLACED);
     expect(bal2After.sync.status).toEqual(StatusSyncEnum.CONFLICT);
+  });
+
+  it('detectConflict same revision id but published by another BAL or client', async () => {
+    const commune = '97354';
+    const date = new Date('2000-01-01');
+    await cacheRepository.save({
+      key: KEY_DETECT_CONFLICT_PUBLISHED_SINCE,
+      value: date.toISOString(),
+    });
+
+    const revisionId = new ObjectId().toHexString();
+    const revision: Revision = {
+      id: revisionId,
+      codeCommune: commune,
+      status: StatusRevisionEnum.PUBLISHED,
+      isReady: true,
+      isCurrent: true,
+      updatedAt: new Date('2000-01-01'),
+      createdAt: new Date('2000-01-01'),
+    };
+
+    axiosMock
+      .onGet(`/current-revisions?publishedSince=${date.toISOString()}`)
+      .reply(200, [revision]);
+
+    axiosMock
+      .onGet(`/communes/${commune}/current-revision`)
+      .reply(200, revision);
+
+    const balId1 = await createBal({
+      nom: 'bal',
+      sync: {
+        status: StatusSyncEnum.SYNCED,
+        lastUploadedRevisionId: revisionId,
+      },
+      commune,
+      status: StatusBaseLocalEnum.PUBLISHED,
+    });
+
+    const otherBalId = new ObjectId().toHexString();
+    revision.context = { extras: { balId: otherBalId } };
+
+    await detectConflict.run();
+
+    const cachedDate = await cacheRepository.findOne({
+      where: { key: KEY_DETECT_CONFLICT_PUBLISHED_SINCE },
+    });
+
+    expect(date.toISOString()).not.toEqual(cachedDate);
+
+    const bal1After = await balRepository.findOneBy({ id: balId1 });
+
+    expect(bal1After.status).toEqual(StatusBaseLocalEnum.REPLACED);
+    expect(bal1After.sync.status).toEqual(StatusSyncEnum.CONFLICT);
   });
 
   it('syncOutdated', async () => {
@@ -356,6 +412,8 @@ describe('TASK MODULE', () => {
       certifie: true,
       updatedAt: new Date('2000-01-01'),
     });
+
+    revision.context = { extras: { balId } };
 
     // MOCK AXIOS
     axiosMock
@@ -461,6 +519,8 @@ describe('TASK MODULE', () => {
       positions: [createPositions()],
       certifie: true,
     });
+
+    revision.context = { extras: { balId } };
 
     // MOCK AXIOS
     axiosMock

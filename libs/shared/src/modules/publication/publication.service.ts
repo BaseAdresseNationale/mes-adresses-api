@@ -21,6 +21,7 @@ import { Numero } from '@/shared/entities/numero.entity';
 import { ApiDepotService } from '@/shared/modules/api_depot/api_depot.service';
 import { ExportCsvService } from '@/shared/modules/export_csv/export_csv.service';
 import { getApiUrl, getEditorUrl } from '@/shared/utils/mailer.utils';
+import { isRevisionOfBal } from '@/shared/utils/revision.utils';
 
 @Injectable()
 export class PublicationService {
@@ -147,9 +148,12 @@ export class PublicationService {
       const currentRevisionBalFile = currentRevision?.files.find(
         (f) => f.type === TypeFileEnum.BAL,
       );
-      // On traite si le hash du fichier BAL CSV est différent du fichier de la révision courante
-      // Cela veut dire qu'il y a eu un changement dans le fichier
-      if (currentRevisionBalFile?.hash !== hash) {
+      // On publie si la révision courante ne vient pas de cette BAL (même si le fichier est identique)
+      // ou si le hash du fichier BAL CSV est différent de celui de la révision courante
+      if (
+        !isRevisionOfBal(currentRevision, baseLocale) ||
+        currentRevisionBalFile?.hash !== hash
+      ) {
         // On créer la publication sur l'api-depot
         const publishedRevision = await this.apiDepotService.publishNewRevision(
           codeCommune,
@@ -260,10 +264,8 @@ export class PublicationService {
       baseLocale.commune,
     );
 
-    // On vérifie si la dernière publication de la BAL est la révision courante
-    if (
-      currentRevision?.id !== baseLocale.sync.lastUploadedRevisionId.toString()
-    ) {
+    // On vérifie que la révision courante est bien la dernière publiée par cette BAL
+    if (!isRevisionOfBal(currentRevision, baseLocale)) {
       return this.updateSync(baseLocale, {
         status: StatusSyncEnum.CONFLICT,
         isPaused: true,

@@ -12,6 +12,7 @@ import { Revision } from '@/shared/modules/api_depot/api-depot.types';
 
 import { Task } from '@/shared/types/task.type';
 import { CacheService } from '@/shared/modules/cache/cache.service';
+import { isRevisionOfBal } from '@/shared/utils/revision.utils';
 
 export const KEY_DETECT_CONFLICT_PUBLISHED_SINCE =
   'detectConflictPublishedSince';
@@ -87,7 +88,7 @@ export class DetectConflictTask implements Task {
     }
 
     for (const baseLocale of basesLocales) {
-      if (currentRevision.id === baseLocale.sync.lastUploadedRevisionId) {
+      if (isRevisionOfBal(currentRevision, baseLocale)) {
         await this.basesLocalesRepository
           .createQueryBuilder('bases_locales')
           .update(BaseLocale)
