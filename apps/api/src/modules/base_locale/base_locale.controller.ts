@@ -352,6 +352,8 @@ export class BaseLocaleController {
       new ParseFilePipeBuilder()
         .addFileTypeValidator({
           fileType: 'text/csv',
+          // Un CSV n'a pas de signature binaire : on garde le contrôle par mimetype
+          skipMagicNumbersValidation: true,
         })
         .addMaxSizeValidator({
           maxSize: 50000000, // 50 Mo
