@@ -237,6 +237,8 @@ describe('PUBLICATION MODULE', () => {
         id: numeroId,
       });
 
+      revision.context = { extras: { balId } };
+
       // MOCK AXIOS
       axiosMock
         .onGet(`/communes/${commune}/current-revision`)
@@ -347,6 +349,8 @@ describe('PUBLICATION MODULE', () => {
         updatedAt: new Date('2000-01-01'),
       });
 
+      revision.context = { extras: { balId } };
+
       // MOCK AXIOS
       axiosMock
         .onGet(`/communes/${commune}/current-revision`)
@@ -376,6 +380,123 @@ describe('PUBLICATION MODULE', () => {
       expect(res.sync).toMatchObject(syncExpected);
       expect(res.sync.currentUpdated).toBeDefined();
     });
+
+    it.each([
+      {
+        title: 'REPLACED',
+        status: StatusBaseLocalEnum.REPLACED,
+        syncStatus: StatusSyncEnum.CONFLICT,
+        sameRevisionId: false,
+      },
+      {
+        title: 'PUBLISHED with the revision id of the other client',
+        status: StatusBaseLocalEnum.PUBLISHED,
+        syncStatus: StatusSyncEnum.SYNCED,
+        sameRevisionId: true,
+      },
+    ])(
+      'Force publish 200 same hash from other client, BAL $title',
+      async ({ status, syncStatus, sameRevisionId }) => {
+        const commune = '91534';
+        const habilitationId = new ObjectId().toHexString();
+        // REVSION
+        const revisionId = new ObjectId().toHexString();
+        const revision: Revision = {
+          id: revisionId,
+          codeCommune: commune,
+          status: StatusRevisionEnum.PUBLISHED,
+          isReady: false,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          isCurrent: true,
+          context: { extras: {} },
+          validation: {
+            valid: true,
+          },
+          files: [
+            {
+              type: TypeFileEnum.BAL,
+              hash: '2d254c7514e156510f2bee359c9a32c802f909e886f54ebfba6ed6ab2e1ff579',
+            },
+          ],
+        };
+
+        // BAL
+        const balId = await createBal({
+          nom: 'bal',
+          commune,
+          habilitationId,
+          banId: '52c4de09-6b82-45eb-8ed7-b212607282f7',
+          status,
+          emails: ['test@test.fr'],
+          sync: {
+            status: syncStatus,
+            lastUploadedRevisionId: sameRevisionId
+              ? revisionId
+              : new ObjectId().toHexString(),
+          },
+        });
+        const voieId = await createVoie(balId, {
+          nom: 'rue de la paix',
+          banId: '26734c2d-2a14-4eeb-ac5b-1be055c0a5ae',
+        });
+        await createNumero(balId, voieId, {
+          numero: 1,
+          suffixe: 'bis',
+          banId: '2da3bb47-1a10-495a-8c29-6b8d0e79f9af',
+          positions: [createPositions()],
+          certifie: true,
+          updatedAt: new Date('2000-01-01'),
+        });
+
+        // MOCK AXIOS
+        axiosMock
+          .onGet(`/communes/${commune}/current-revision`)
+          .reply(200, revision);
+
+        const habilitation: Habilitation = {
+          id: habilitationId,
+          status: StatusHabilitationEnum.ACCEPTED,
+          codeCommune: commune,
+          emailCommune: 'test@test.fr',
+        };
+        axiosMock
+          .onGet(`habilitations/${habilitationId}`)
+          .reply(200, habilitation);
+
+        const newRevision: Revision = {
+          ...revision,
+          id: new ObjectId().toHexString(),
+          context: { extras: { balId } },
+        };
+        axiosMock
+          .onPost(`/communes/${commune}/revisions`)
+          .reply(200, newRevision);
+        axiosMock
+          .onPut(`/revisions/${newRevision.id}/files/bal`)
+          .reply(200, null);
+        axiosMock
+          .onPost(`/revisions/${newRevision.id}/compute`)
+          .reply(200, newRevision);
+        axiosMock
+          .onPost(`/revisions/${newRevision.id}/publish`)
+          .reply(200, newRevision);
+
+        const res = await publicationService.exec(balId, { force: true });
+
+        const syncExpected = {
+          status: StatusSyncEnum.SYNCED,
+          isPaused: false,
+          lastUploadedRevisionId: newRevision.id,
+        };
+
+        expect(res.id).toEqual(balId);
+        expect(res.commune).toEqual(commune);
+        expect(res.status).toEqual(StatusBaseLocalEnum.PUBLISHED);
+        expect(res.sync).toMatchObject(syncExpected);
+        expect(res.sync.currentUpdated).toBeDefined();
+      },
+    );
 
     it('Publish 412 status DEMO', async () => {
       const commune = '91534';

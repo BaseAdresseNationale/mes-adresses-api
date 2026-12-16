@@ -24,7 +24,7 @@ export class ScheduleTaskService {
   // Every 30 seconds
   @Interval(30000)
   async detectConflict() {
-    // Met le status a published (synced) si la derniere revision a le même id que le lastUploadedRevisionId du sync
+    // Met le status a published (synced) si la derniere revision a été publiée par la BAL (balId) et a le même id que le lastUploadedRevisionId du sync
     // sinon met le status a replaced (conflict)
     await this.taskQueue.add(
       TaskTitle.DETECT_CONFLICT,
